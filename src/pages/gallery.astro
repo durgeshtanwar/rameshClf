@@ -1,0 +1,34 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { resolveLang, pick, t } from '../lib/i18n';
+import { getDB, getFestivalSettings, getGallery } from '../lib/festivalData';
+
+const lang = resolveLang(Astro.url, Astro.cookies);
+const tr = t(lang);
+const db = getDB(Astro.locals);
+const [settings, items] = await Promise.all([getFestivalSettings(db), getGallery(db)]);
+---
+
+<BaseLayout lang={lang} settings={settings} title={tr.nav.gallery}>
+  <section class="max-w-7xl mx-auto px-4 py-12">
+    <div class="flex flex-wrap items-center gap-3 mb-3">
+      <h1 class="text-3xl sm:text-4xl font-bold text-royal">{tr.nav.gallery}</h1>
+      <span class="px-2.5 py-1 rounded bg-gold-soft text-ink text-xs font-bold border border-gold/30">{tr.badges.demoData}</span>
+    </div>
+    <p class="text-ink-muted mb-8">
+      {pick(lang, 'Concept and campus gallery placeholders (R2 media-ready).', 'संकल्पना एवं परिसर गैलरी पूर्वावलोकन (R2 मीडिया हेतु तैयार)।')}
+    </p>
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+      {items.map((item) => (
+        <figure class="bg-white border border-border-warm rounded-xl overflow-hidden">
+          <img src={item.image_url} alt={pick(lang, item.title_en, item.title_hi)} class="w-full aspect-video object-cover" loading="lazy" />
+          <figcaption class="p-4">
+            <span class="text-[11px] uppercase font-bold text-gold">{item.category}</span>
+            <p class="text-sm font-semibold text-ink mt-1">{pick(lang, item.title_en, item.title_hi)}</p>
+          </figcaption>
+        </figure>
+      ))}
+    </div>
+  </section>
+</BaseLayout>

@@ -1,0 +1,173 @@
+---
+import QRCode from 'qrcode';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { resolveLang, pick } from '../../lib/i18n';
+import { getDB, getFestivalSettings } from '../../lib/festivalData';
+
+const lang = resolveLang(Astro.url, Astro.cookies);
+const db = getDB(Astro.locals);
+const settings = await getFestivalSettings(db);
+
+const studentCode = (Astro.params.studentCode ?? '').trim().toUpperCase();
+
+interface PassRow {
+  id: string;
+  student_code: string;
+  student_name: string;
+  class_grade: string;
+  class_bracket: string;
+  status: string;
+  qr_token: string;
+  is_demo: number;
+  school_name: string;
+  city: string;
+}
+
+const student = db
+  ? await db
+      .prepare(
+        `SELECT st.id, st.student_code, st.student_name, st.class_grade, st.class_bracket,
+                st.status, st.qr_token, st.is_demo,
+                COALESCE(sc.school_name, 'Independent Delegate') AS school_name,
+                COALESCE(sc.city, 'Bikaner') AS city
+         FROM students st
+         LEFT JOIN schools sc ON st.school_id = sc.id
+         WHERE UPPER(st.student_code) = ?`
+      )
+      .bind(studentCode)
+      .first<PassRow>()
+  : null;
+
+const alloc =
+  db && student
+    ? await db
+        .prepare(
+          `SELECT a.target_code, w.title_en, w.title_hi, w.day_number, w.time_slot, w.zone_code
+           FROM allocations a
+           JOIN workshops w ON a.target_code = w.workshop_code
+           WHERE a.student_id = ? AND a.target_type = 'workshop' AND a.status = 'confirmed'
+           LIMIT 1`
+        )
+        .bind(student.id)
+        .first<{ target_code: string; title_en: string; title_hi: string; day_number: number; time_slot: string; zone_code: string }>()
+    : null;
+
+// Encode ONLY the opaque qr_token (zero student PII in QR payload)
+const qrSvg = student
+  ? await QRCode.toString(student.qr_token, {
+      type: 'svg',
+      margin: 1,
+      width: 160,
+      color: { dark: '#1E1B18', light: '#FFFFFF' },
+    })
+  : '';
+---
+
+<BaseLayout lang={lang} settings={settings} title={student ? `Reader Pass — ${student.student_code}` : 'Pass Not Found'}>
+  <section class="max-w-md mx-auto px-4 py-8">
+    {student ? (
+      <div class="flex flex-col gap-5">
+        <!-- Stitch Perforated Ticket-Stub Card -->
+        <article class="rounded-xl bg-white border-2 border-ink shadow-[5px_5px_0px_#1E1B18] overflow-hidden flex flex-col">
+          <!-- Cobalt Header -->
+          <div class="bg-royal text-white border-b-2 border-ink p-4 flex items-center justify-between gap-2">
+            <div class="flex flex-col gap-1.5">
+              <span class="self-start px-2.5 py-0.5 rounded-full bg-gold text-ink border-2 border-ink text-[11px] font-bold uppercase tracking-wider">
+                {pick(lang, settings.dates_display_en, settings.dates_display_hi)} • Bikaner
+              </span>
+              <h1 class="text-lg font-extrabold text-white leading-tight">
+                {pick(lang, `OFFICIAL READER PASS • RES CLF ${settings.festival_year}`, `आधिकारिक पाठक पास • आरईएस सीएलएफ ${settings.festival_year}`)}
+              </h1>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <img src="/images/clf-logo.jpg" alt="CLF Logo" class="w-10 h-10 rounded-md bg-white border-2 border-ink object-contain p-0.5" />
+              <img src="/images/res-logo.jpg" alt="RES Logo" class="h-10 w-auto rounded-md bg-white border-2 border-ink object-contain px-1 py-0.5" />
+            </div>
+          </div>
+
+          <!-- Student & School Details (Proper Names Untranslated) -->
+          <div class="p-4 flex flex-col gap-4">
+            <div class="flex flex-col gap-1">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-xs font-bold text-ink-muted uppercase">{pick(lang, 'Student Reader', 'विद्यार्थी पाठक')}</span>
+                {student.is_demo === 1 && (
+                  <span class="px-2 py-0.5 rounded bg-gold-soft border border-ink text-[10px] font-bold">DEMO DATA</span>
+                )}
+              </div>
+              <h2 class="text-2xl font-extrabold text-ink">{student.student_name} • Class {student.class_grade}</h2>
+              <p class="text-sm text-ink-muted">{student.school_name}, {student.city}</p>
+            </div>
+
+            <!-- Monospace Reader ID Bar -->
+            <div class="rounded-md bg-gold-soft border-2 border-ink px-3.5 py-2.5 flex items-center justify-between gap-2">
+              <span class="text-xs font-bold text-[#2A1700] uppercase">{pick(lang, 'Reader ID', 'पाठक आईडी')}</span>
+              <span class="font-mono text-sm font-extrabold text-ink tabular-nums">{student.student_code}</span>
+            </div>
+
+            <!-- Allocated Workshop Badge -->
+            <div class="rounded-lg bg-[#BEFFDB] border-2 border-ink p-3 flex items-start gap-2.5">
+              <span class="material-symbols-outlined text-[#002113] text-lg shrink-0 mt-0.5" aria-hidden="true">palette</span>
+              <div class="flex flex-col gap-0.5">
+                <span class="text-xs font-bold text-[#002113] uppercase">{pick(lang, 'Allocated Workshop', 'आवंटित कार्यशाला')}</span>
+                {alloc ? (
+                  <p class="text-sm font-bold text-ink leading-snug">
+                    {alloc.target_code} • {pick(lang, alloc.title_en, alloc.title_hi)} (Day {alloc.day_number}, {alloc.time_slot})
+                  </p>
+                ) : (
+                  <p class="text-sm font-bold text-ink leading-snug">
+                    {pick(lang, 'All 36 Literary Sessions & 8 Festival Zones', 'सभी 36 साहित्यिक सत्र एवं 8 उत्सव क्षेत्र')}
+                  </p>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <!-- Perforated Divider with Side Notches -->
+          <div class="relative flex items-center justify-center my-1" aria-hidden="true">
+            <div class="w-5 h-5 rounded-full bg-cream border-2 border-ink -ml-3 shrink-0"></div>
+            <div class="flex-1 border-t-2 border-dashed border-ink mx-2"></div>
+            <div class="w-5 h-5 rounded-full bg-cream border-2 border-ink -mr-3 shrink-0"></div>
+          </div>
+
+          <!-- Centered QR Code (Opaque Token Only — Zero PII) -->
+          <div class="p-5 flex flex-col items-center gap-3 bg-[#FCF8EE]">
+            <div class="rounded-lg bg-white border-2 border-ink p-3 shadow-[3px_3px_0px_#1E1B18]" set:html={qrSvg} />
+            <p class="text-xs text-ink-muted text-center font-semibold">
+              {pick(
+                lang,
+                `Scan at Campus Entry Gate • ${settings.venue_name_en}`,
+                `प्रवेश द्वार पर स्कैन करें • ${settings.venue_name_en}`
+              )}
+            </p>
+          </div>
+        </article>
+
+        <!-- Print / Save PDF Pass Button -->
+        <div class="no-print grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <button
+            type="button"
+            onclick="window.print()"
+            class="min-h-[44px] py-3 px-4 rounded-md bg-royal text-white stitch-btn font-bold text-sm flex items-center justify-center gap-2 cursor-pointer"
+          >
+            <span class="material-symbols-outlined text-lg" aria-hidden="true">picture_as_pdf</span>
+            <span>{pick(lang, 'Print / Save PDF Pass', 'प्रिंट / PDF पास सेव करें')}</span>
+          </button>
+          <a
+            href="/registration-status"
+            class="min-h-[44px] py-3 px-4 rounded-md bg-gold text-ink stitch-btn font-bold text-sm flex items-center justify-center gap-2"
+          >
+            <span>{pick(lang, 'Back to Status Lookup', 'स्थिति जाँच पर वापस जाएँ')}</span>
+          </a>
+        </div>
+      </div>
+    ) : (
+      <div class="bg-white rounded-xl stitch-card p-6 text-center space-y-4">
+        <h1 class="text-2xl font-bold text-ink">{pick(lang, 'Reader Pass Not Found', 'प्रवेश पास नहीं मिला')}</h1>
+        <p class="text-sm text-ink-muted">{pick(lang, `No pass exists for "${studentCode}".`, `"${studentCode}" के लिए कोई पास उपलब्ध नहीं है।`)}</p>
+        <a href="/registration-status" class="min-h-[44px] inline-flex items-center px-5 py-2.5 rounded-md bg-royal text-white stitch-btn text-sm font-bold">
+          {pick(lang, 'Check Registration Status', 'पंजीकरण स्थिति जाँचें')}
+        </a>
+      </div>
+    )}
+  </section>
+</BaseLayout>

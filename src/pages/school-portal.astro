@@ -1,0 +1,140 @@
+---
+import QRCode from 'qrcode';
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { resolveLang } from '../lib/i18n';
+import { getDB, getFestivalSettings } from '../lib/festivalData';
+import { getStaffContext } from '../lib/auth';
+
+const lang = resolveLang(Astro.url, Astro.cookies);
+const db = getDB(Astro.locals);
+const settings = await getFestivalSettings(db);
+const staff = await getStaffContext(Astro.request, Astro.url.origin);
+
+if (!staff || !['school_coordinator', 'super_admin'].includes(staff.role)) {
+  return Astro.redirect('/login?next=/school-portal', 302);
+}
+
+const scopedSchoolId = staff.schoolId || 'sch-demo-1';
+
+const school = db
+  ? await db
+      .prepare(`SELECT id, school_code, school_name, city, status, count_vi_viii, count_ix_x, count_xi_xii, total_students FROM schools WHERE id = ?`)
+      .bind(scopedSchoolId)
+      .first<{
+        id: string;
+        school_code: string;
+        school_name: string;
+        city: string;
+        status: string;
+        count_vi_viii: number;
+        count_ix_x: number;
+        count_xi_xii: number;
+        total_students: number;
+      }>()
+  : null;
+
+const studentsRes = db && school
+  ? await db
+      .prepare(`SELECT student_code, student_name, class_grade, class_bracket, allocated_workshop_slug, qr_token FROM students WHERE school_id = ? ORDER BY student_code ASC`)
+      .bind(school.id)
+      .all<{
+        student_code: string;
+        student_name: string;
+        class_grade: string;
+        class_bracket: string;
+        allocated_workshop_slug: string | null;
+        qr_token: string;
+      }>()
+  : { results: [] };
+
+const students = studentsRes.results ?? [];
+const qrMap = new Map<string, string>();
+for (const st of students) {
+  qrMap.set(
+    st.student_code,
+    await QRCode.toString(st.qr_token, { type: 'svg', margin: 1, width: 100, color: { dark: '#1E1B18', light: '#FFFFFF' } })
+  );
+}
+---
+
+<BaseLayout lang={lang} settings={settings} title="School Coordinator Portal">
+  <section class="max-w-6xl mx-auto px-4 sm:px-6 py-8 space-y-6">
+    <div class="no-print flex flex-wrap items-center justify-between gap-4 pb-5 border-b-2 border-ink">
+      <div>
+        <span class="inline-block px-3 py-1 rounded-full bg-[#BEFFDB] border-2 border-ink text-xs font-bold">
+          ✓ Scoped School Portal • {school?.school_code}
+        </span>
+        <h1 class="text-2xl sm:text-3xl font-bold text-ink mt-1">{school?.school_name}</h1>
+        <p class="text-xs text-ink-muted">{school?.city} • Coordinator: {staff.name} ({staff.email})</p>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <a href="/register/student" class="min-h-[40px] inline-flex items-center px-4 py-2 rounded-md bg-gold text-ink stitch-btn text-xs font-bold">
+          + Add / Bulk Upload Students
+        </a>
+        <a href="/api/ops/export?type=students&format=xlsx" class="min-h-[40px] inline-flex items-center px-4 py-2 rounded-md bg-white text-ink stitch-btn text-xs font-bold">
+          Export Roster (.xlsx)
+        </a>
+        <button type="button" onclick="window.print()" class="min-h-[40px] px-4 py-2 rounded-md bg-royal text-white stitch-btn text-xs font-bold cursor-pointer">
+          Print All QR Passes
+        </button>
+        <button id="sp-logout-btn" type="button" class="min-h-[40px] px-3.5 py-2 rounded-md bg-ink text-white text-xs font-bold cursor-pointer">
+          Sign Out
+        </button>
+      </div>
+    </div>
+
+    <!-- Roster Table (Screen View) -->
+    <div class="no-print bg-white rounded-xl stitch-card p-6 space-y-4">
+      <h2 class="text-xl font-bold text-ink">Registered Students ({students.length} / {school?.total_students ?? 0})</h2>
+      <div class="overflow-x-auto">
+        <table class="w-full text-xs sm:text-sm border-2 border-ink">
+          <thead>
+            <tr class="bg-tint border-b-2 border-ink text-left">
+              <th class="p-2.5">Student ID</th>
+              <th class="p-2.5">Student Name</th>
+              <th class="p-2.5">Class</th>
+              <th class="p-2.5">Allocated Workshop</th>
+              <th class="p-2.5">Pass</th>
+            </tr>
+          </thead>
+          <tbody>
+            {students.map((st) => (
+              <tr class="border-b border-border-warm">
+                <td class="p-2.5 font-mono font-bold">{st.student_code}</td>
+                <td class="p-2.5 font-bold">{st.student_name}</td>
+                <td class="p-2.5">{st.class_grade} ({st.class_bracket})</td>
+                <td class="p-2.5 font-bold text-royal">{st.allocated_workshop_slug ?? 'Sessions Only'}</td>
+                <td class="p-2.5"><a href={`/pass/${st.student_code}`} class="text-royal font-bold underline">Open Pass</a></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Batch Printable Passes Grid (Visible on Print & Below) -->
+    <div class="space-y-3">
+      <h2 class="no-print text-lg font-bold text-ink">Batch QR Entry Passes ({students.length})</h2>
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        {students.map((st) => (
+          <article class="bg-white border-2 border-ink rounded-xl p-4 flex items-center justify-between gap-3 break-inside-avoid">
+            <div class="min-w-0">
+              <p class="text-[10px] font-bold uppercase text-royal">RES CLF {settings.festival_year}</p>
+              <p class="font-bold text-ink text-sm truncate">{st.student_name}</p>
+              <p class="text-xs text-ink-muted">Class {st.class_grade} • {st.allocated_workshop_slug ?? 'Sessions'}</p>
+              <p class="font-mono text-xs font-bold text-ink mt-1">{st.student_code}</p>
+            </div>
+            <div class="shrink-0 border border-ink p-1 bg-white" set:html={qrMap.get(st.student_code) ?? ''} />
+          </article>
+        ))}
+      </div>
+    </div>
+  </section>
+</BaseLayout>
+
+<script is:inline>
+  document.getElementById('sp-logout-btn')?.addEventListener('click', async function () {
+    await fetch('/api/auth/sign-out', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    window.location.href = '/login';
+  });
+</script>

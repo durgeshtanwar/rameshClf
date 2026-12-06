@@ -1,0 +1,112 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { resolveLang, pick, t } from '../lib/i18n';
+import { getDB, getFestivalSettings } from '../lib/festivalData';
+
+const lang = resolveLang(Astro.url, Astro.cookies);
+const tr = t(lang);
+const db = getDB(Astro.locals);
+const settings = await getFestivalSettings(db);
+const initialCode = (Astro.url.searchParams.get('code') ?? Astro.url.searchParams.get('id') ?? 'RESCLF26-STU-000001').trim();
+---
+
+<BaseLayout lang={lang} settings={settings} title={tr.register.statusTitle}>
+  <section class="max-w-3xl mx-auto px-4 sm:px-6 py-10">
+    <h1 class="text-3xl sm:text-4xl font-bold text-ink mb-2">{tr.register.statusTitle}</h1>
+    <p class="text-sm sm:text-base text-ink-muted mb-6">
+      {pick(
+        lang,
+        'Enter your School ID (e.g., RESCLF26-SCH-0001) or Student ID (e.g., RESCLF26-STU-000001) to view registration status and open your printable QR Entry Pass.',
+        'पंजीकरण स्थिति देखने और अपना डिजिटल QR प्रवेश पास खोलने के लिए विद्यालय आईडी (RESCLF26-SCH-0001) या छात्र आईडी (RESCLF26-STU-000001) दर्ज करें।'
+      )}
+    </p>
+
+    <form id="status-lookup-form" class="bg-white rounded-xl stitch-card p-4 mb-8 flex flex-col sm:flex-row gap-3" data-lang={lang}>
+      <input
+        id="status-code-input"
+        type="text"
+        value={initialCode}
+        placeholder="RESCLF26-STU-000001 or RESCLF26-SCH-0001"
+        class="flex-1 min-h-[44px] px-3.5 py-2 rounded-md bg-cream border-2 border-ink text-sm font-mono uppercase"
+      />
+      <button type="submit" class="min-h-[44px] px-6 py-2 rounded-md bg-royal text-white stitch-btn font-bold text-sm cursor-pointer">
+        {pick(lang, 'Check Status', 'स्थिति जाँचें')}
+      </button>
+    </form>
+
+    <div id="status-error" class="hidden p-4 rounded-xl bg-red-100 border-2 border-ink text-sm font-bold text-red-900"></div>
+    <div id="status-result" class="hidden"></div>
+  </section>
+</BaseLayout>
+
+<script is:inline>
+  (function () {
+    var form = document.getElementById('status-lookup-form');
+    var input = document.getElementById('status-code-input');
+    var errBox = document.getElementById('status-error');
+    var resBox = document.getElementById('status-result');
+    var lang = form.getAttribute('data-lang') || 'en';
+
+    async function lookup(code) {
+      errBox.classList.add('hidden');
+      resBox.classList.add('hidden');
+      if (!code) return;
+
+      var res = await fetch('/api/registration-status?code=' + encodeURIComponent(code));
+      var data = await res.json();
+      if (!res.ok || !data.ok) {
+        errBox.textContent = lang === 'hi' ? (data.error_hi || data.error_en) : data.error_en;
+        errBox.classList.remove('hidden');
+        return;
+      }
+
+      if (data.type === 'school') {
+        var s = data.school;
+        resBox.innerHTML =
+          '<div class="bg-white rounded-xl stitch-card p-6 space-y-4">' +
+            '<div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b-2 border-border-warm">' +
+              '<span class="font-mono text-sm font-extrabold text-royal">' + s.school_code + '</span>' +
+              '<span class="px-3 py-1 rounded-full bg-gold-soft border-2 border-ink text-xs font-bold uppercase">' + s.status + '</span>' +
+            '</div>' +
+            '<h2 class="text-2xl font-bold text-ink">' + s.school_name + '</h2>' +
+            '<p class="text-sm text-ink-muted">' + s.city + '</p>' +
+            '<div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs font-bold pt-2">' +
+              '<div class="p-3 rounded-md bg-cream border-2 border-ink">VI–VIII: ' + s.count_vi_viii + '</div>' +
+              '<div class="p-3 rounded-md bg-cream border-2 border-ink">IX–X: ' + s.count_ix_x + '</div>' +
+              '<div class="p-3 rounded-md bg-cream border-2 border-ink">XI–XII: ' + s.count_xi_xii + '</div>' +
+              '<div class="p-3 rounded-md bg-[#BEFFDB] border-2 border-ink">Registered: ' + s.registered_students_count + ' / ' + s.total_students + '</div>' +
+            '</div>' +
+          '</div>';
+        resBox.classList.remove('hidden');
+      } else {
+        var st = data.student;
+        var wsText = st.allocated_workshop
+          ? st.allocated_workshop.target_code + ' — ' + (lang === 'hi' ? st.allocated_workshop.title_hi : st.allocated_workshop.title_en)
+          : (lang === 'hi' ? 'कोई कार्यशाला आवंटित नहीं (सभी 36 सत्र उपलब्ध)' : 'Sessions & Zones Pass (No Workshop Allocated)');
+        resBox.innerHTML =
+          '<div class="bg-white rounded-xl stitch-card p-6 space-y-4">' +
+            '<div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b-2 border-border-warm">' +
+              '<span class="font-mono text-sm font-extrabold text-royal">' + st.student_code + '</span>' +
+              '<span class="px-3 py-1 rounded-full bg-[#BEFFDB] border-2 border-ink text-xs font-bold uppercase">' + st.status + '</span>' +
+            '</div>' +
+            '<h2 class="text-2xl font-bold text-ink">' + st.student_name + '</h2>' +
+            '<p class="text-sm text-ink-muted">' + st.school_name + ' • Class ' + st.class_grade + ' (' + st.class_bracket + ')</p>' +
+            '<div class="p-3.5 rounded-lg bg-[#FCF8EE] border-2 border-ink text-sm font-bold text-ink">' + wsText + '</div>' +
+            '<a href="' + st.pass_url + '" class="min-h-[44px] inline-flex items-center px-5 py-2.5 rounded-md bg-royal text-white stitch-btn text-sm font-bold">' +
+              (lang === 'hi' ? 'डिजिटल QR प्रवेश पास खोलें →' : 'Open Digital QR Entry Pass →') +
+            '</a>' +
+          '</div>';
+        resBox.classList.remove('hidden');
+      }
+    }
+
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      lookup(input.value.trim());
+    });
+
+    if (input.value.trim()) {
+      lookup(input.value.trim());
+    }
+  })();
+</script>

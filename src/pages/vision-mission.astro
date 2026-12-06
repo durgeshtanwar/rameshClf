@@ -1,0 +1,58 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { resolveLang, pick, t } from '../lib/i18n';
+import { getDB, getFestivalSettings } from '../lib/festivalData';
+
+const lang = resolveLang(Astro.url, Astro.cookies);
+const tr = t(lang);
+const db = getDB(Astro.locals);
+const settings = await getFestivalSettings(db);
+
+const pillars = [
+  {
+    enTitle: 'Joyful Reading Culture',
+    hiTitle: 'आनंदपूर्ण पठन संस्कृति',
+    enBody: 'Nurture lifelong reading habits beyond textbooks through stories, poetry, and regional oral traditions.',
+    hiBody: 'पाठ्यपुस्तकों से परे कहानियों, कविता और क्षेत्रीय मौखिक परंपराओं के माध्यम से आजीवन पठन संस्कृति विकसित करना।',
+  },
+  {
+    enTitle: 'Bilingual Confidence (English & Hindi)',
+    hiTitle: 'द्विभाषी अभिव्यक्ति (हिंदी एवं अंग्रेजी)',
+    enBody: 'Celebrate both Hindi/Rajasthani literary heritage and English expression with equal pride and rigor.',
+    hiBody: 'हिंदी और राजस्थानी साहित्यिक विरासत के साथ अंग्रेजी अभिव्यक्ति को समान गौरव और मंच प्रदान करना।',
+  },
+  {
+    enTitle: 'Hands-On Creation & Dialogue',
+    hiTitle: 'सृजन और संवादात्मक चिंतन',
+    enBody: 'Move students from passive listeners to active creators via zines, podcasts, theatre, and debates.',
+    hiBody: 'विद्यार्थियों को केवल श्रोता से आगे बढ़ाकर ज़ीन, पॉडकास्ट, रंगमंच और संवाद के सक्रिय रचनाकार बनाना।',
+  },
+];
+---
+
+<BaseLayout lang={lang} settings={settings} title={tr.nav.vision}>
+  <section class="max-w-5xl mx-auto px-4 py-12">
+    <h1 class="text-3xl sm:text-4xl font-bold text-royal mb-4">
+      {pick(lang, 'Vision & Mission', 'दृष्टि एवं लक्ष्य')}
+    </h1>
+    <p class="text-ink-muted text-base sm:text-lg mb-8 max-w-3xl">
+      {pick(
+        lang,
+        'Empowering young readers and writers in Bikaner to think critically, imagine boldly, and express thoughtfully.',
+        'बीकानेर के युवा पाठकों और रचनाकारों को तार्किक चिंतन, निर्भीक कल्पना और संवेदनशील अभिव्यक्ति के लिए सशक्त बनाना।'
+      )}
+    </p>
+
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+      {pillars.map((p, idx) => (
+        <div class="bg-white border border-border-warm rounded-xl p-6">
+          <span class="inline-flex w-8 h-8 rounded-full bg-royal text-white font-bold items-center justify-center text-sm mb-4">
+            0{idx + 1}
+          </span>
+          <h2 class="font-bold text-lg text-ink mb-2">{pick(lang, p.enTitle, p.hiTitle)}</h2>
+          <p class="text-sm text-ink-muted leading-relaxed">{pick(lang, p.enBody, p.hiBody)}</p>
+        </div>
+      ))}
+    </div>
+  </section>
+</BaseLayout>

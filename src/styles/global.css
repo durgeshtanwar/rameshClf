@@ -1,0 +1,101 @@
+@import "tailwindcss";
+
+@theme {
+  --color-cream: #FFFDF7;
+  --color-white: #FFFFFF;
+  --color-tint: #F7F2E6;
+  --color-royal: #1D4ED8;
+  --color-royal-dark: #001551;
+  --color-gold: #F59E0B;
+  --color-gold-bright: #F97316;
+  --color-gold-soft: #FFEEDE;
+  --color-ink: #1E1B18;
+  --color-ink-muted: #575049;
+  --color-border-warm: #D6CFC2;
+  --color-success: #10B981;
+  --color-error: #B91C1C;
+
+  --font-display-en: 'Baloo 2', 'Mukta', sans-serif;
+  --font-sans-en: 'Plus Jakarta Sans', 'Noto Sans Devanagari', system-ui, -apple-system, sans-serif;
+  --font-display-hi: 'Mukta', 'Baloo 2', 'Noto Sans Devanagari', sans-serif;
+  --font-sans-hi: 'Noto Sans Devanagari', system-ui, sans-serif;
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--color-cream);
+    color: var(--color-ink);
+    font-family: var(--font-sans-en);
+    scroll-behavior: smooth;
+    overflow-x: hidden;
+    max-width: 100%;
+  }
+
+  h1,
+  h2,
+  h3,
+  p {
+    overflow-wrap: break-word;
+  }
+
+  html[lang="hi"] {
+    font-family: var(--font-sans-hi);
+  }
+
+  html[lang="hi"] h1,
+  html[lang="hi"] h2,
+  html[lang="hi"] h3,
+  html[lang="hi"] h4 {
+    font-family: var(--font-display-hi);
+    line-height: 1.45;
+  }
+
+  html[lang="hi"] p,
+  html[lang="hi"] li {
+    line-height: 1.75;
+  }
+
+  html[lang="en"] h1,
+  html[lang="en"] h2,
+  html[lang="en"] h3,
+  html[lang="en"] .font-editorial {
+    font-family: var(--font-display-en);
+  }
+}
+
+.rajasthani-border-strip {
+  background-image: repeating-linear-gradient(
+    135deg,
+    #F59E0B 0px,
+    #F59E0B 10px,
+    #1D4ED8 10px,
+    #1D4ED8 20px,
+    #10B981 20px,
+    #10B981 30px,
+    #F97316 30px,
+    #F97316 40px
+  );
+}
+
+.stitch-card {
+  border: 2px solid #1E1B18;
+  box-shadow: 4px 4px 0px #1E1B18;
+}
+
+.stitch-btn {
+  border: 2px solid #1E1B18;
+  box-shadow: 3px 3px 0px #1E1B18;
+}
+
+@media print {
+  header,
+  footer,
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #FFFFFF !important;
+    color: #1E1B18 !important;
+  }
+}

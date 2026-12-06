@@ -1,0 +1,396 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { resolveLang, pick, t } from '../../lib/i18n';
+import { getDB, getFestivalSettings } from '../../lib/festivalData';
+
+const lang = resolveLang(Astro.url, Astro.cookies);
+const tr = t(lang);
+const db = getDB(Astro.locals);
+const settings = await getFestivalSettings(db);
+
+const interestOptions = [
+  'Author Interaction',
+  'Storytelling',
+  'Creative Writing',
+  'Poetry Recitation',
+  'Debate & Panel Discussion',
+  'Book Reading',
+  'Theatre & Drama',
+  'Art & Craft Workshops',
+  'Rajasthani Folk Literature',
+  'Literary Quiz',
+  'Creative Games – Ajoo Gooja Concept',
+  'Young Authors Programme',
+];
+---
+
+<BaseLayout lang={lang} settings={settings} title={pick(lang, 'School Registration Form', 'विद्यालय पंजीकरण फॉर्म')}>
+  <section class="max-w-3xl mx-auto px-4 sm:px-6 py-10">
+    <div class="mb-6">
+      <span class="inline-block px-3 py-1 rounded-full bg-gold-soft border-2 border-ink text-xs font-bold mb-2">
+        RES CLF {settings.festival_year} • {pick(lang, 'Principal / Activity Coordinator', 'प्रधानाचार्य / गतिविधि समन्वयक')}
+      </span>
+      <h1 class="text-3xl sm:text-4xl font-bold text-ink mb-2">
+        {pick(lang, 'School Registration Form', 'विद्यालय पंजीकरण फॉर्म')}
+      </h1>
+      <p class="text-sm text-ink-muted">
+        {pick(
+          lang,
+          'To be filled by the Principal or Activity Coordinator of participating schools.',
+          'यह फॉर्म दूसरे विद्यालयों के Principal या Activity Coordinator द्वारा भरा जाएगा।'
+        )}
+      </p>
+    </div>
+
+    <form id="school-reg-form" class="space-y-6" data-lang={lang}>
+      <!-- Section A – School Information -->
+      <div class="bg-white rounded-xl stitch-card p-5 sm:p-6 space-y-4">
+        <h2 class="text-lg font-bold text-royal border-b-2 border-border-warm pb-2">
+          {pick(lang, 'Section A – School Information', 'अनुभाग A – विद्यालय की जानकारी')}
+        </h2>
+
+        <div>
+          <label for="school_name" class="block text-xs font-bold text-ink mb-1.5">
+            1. {pick(lang, 'Name of the School', 'विद्यालय का नाम')} *
+          </label>
+          <input id="school_name" type="text" required placeholder="Enter school name" class="w-full min-h-[44px] px-3.5 py-2 rounded-lg bg-cream border-2 border-ink text-sm" />
+        </div>
+
+        <div>
+          <label for="school_address" class="block text-xs font-bold text-ink mb-1.5">
+            2. {pick(lang, 'Complete School Address', 'विद्यालय का पूरा पता')} *
+          </label>
+          <textarea id="school_address" rows="2" required placeholder="Enter address" class="w-full px-3.5 py-2 rounded-lg bg-cream border-2 border-ink text-sm"></textarea>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label for="city" class="block text-xs font-bold text-ink mb-1.5">{pick(lang, 'City / District', 'शहर / जिला')} *</label>
+            <input id="city" type="text" required value="Bikaner" class="w-full min-h-[44px] px-3.5 py-2 rounded-lg bg-cream border-2 border-ink text-sm" />
+          </div>
+          <div>
+            <label for="principal_name" class="block text-xs font-bold text-ink mb-1.5">
+              3. {pick(lang, 'Name of Principal / Director', 'प्रधानाचार्य / निदेशक का नाम')} *
+            </label>
+            <input id="principal_name" type="text" required placeholder="Full name" class="w-full min-h-[44px] px-3.5 py-2 rounded-lg bg-cream border-2 border-ink text-sm" />
+          </div>
+          <div>
+            <label for="coordinator_phone" class="block text-xs font-bold text-ink mb-1.5">
+              4. {pick(lang, 'School Contact Number', 'विद्यालय संपर्क नंबर')} *
+            </label>
+            <input id="coordinator_phone" type="tel" required placeholder="Mobile number" class="w-full min-h-[44px] px-3.5 py-2 rounded-lg bg-cream border-2 border-ink text-sm" />
+          </div>
+          <div>
+            <label for="coordinator_email" class="block text-xs font-bold text-ink mb-1.5">
+              5. {pick(lang, 'Official Email Address', 'आधिकारिक ईमेल पता')} *
+            </label>
+            <input id="coordinator_email" type="email" required placeholder="Email address" class="w-full min-h-[44px] px-3.5 py-2 rounded-lg bg-cream border-2 border-ink text-sm" />
+          </div>
+        </div>
+
+        <div>
+          <span class="block text-xs font-bold text-ink mb-2">6. {pick(lang, 'Affiliation Board', 'संबद्धता बोर्ड')}</span>
+          <div class="flex flex-wrap gap-4 text-sm font-semibold">
+            {['CBSE', 'RBSE', 'Other'].map((b, idx) => (
+              <label class="inline-flex items-center gap-2 cursor-pointer min-h-[36px]">
+                <input type="radio" name="affiliation_board" value={b} checked={idx === 0} class="w-4 h-4 accent-royal" />
+                <span>{b}</span>
+              </label>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <!-- Section B – School Coordinator Details -->
+      <div class="bg-white rounded-xl stitch-card p-5 sm:p-6 space-y-4">
+        <h2 class="text-lg font-bold text-royal border-b-2 border-border-warm pb-2">
+          {pick(lang, 'Section B – School Coordinator Details', 'अनुभाग B – विद्यालय समन्वयक विवरण')}
+        </h2>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label for="coordinator_name" class="block text-xs font-bold text-ink mb-1.5">
+              7. {pick(lang, 'Name of Festival Coordinator', 'महोत्सव समन्वयक का नाम')} *
+            </label>
+            <input id="coordinator_name" type="text" required placeholder="Full name" class="w-full min-h-[44px] px-3.5 py-2 rounded-lg bg-cream border-2 border-ink text-sm" />
+          </div>
+          <div>
+            <label for="coordinator_designation" class="block text-xs font-bold text-ink mb-1.5">
+              8. {pick(lang, 'Designation', 'पद')} *
+            </label>
+            <input id="coordinator_designation" type="text" required placeholder="Designation" class="w-full min-h-[44px] px-3.5 py-2 rounded-lg bg-cream border-2 border-ink text-sm" />
+          </div>
+          <div>
+            <label for="whatsapp_number" class="block text-xs font-bold text-ink mb-1.5">
+              9. {pick(lang, 'WhatsApp Number', 'व्हाट्सएप नंबर')} *
+            </label>
+            <input id="whatsapp_number" type="tel" required placeholder="Mobile number" class="w-full min-h-[44px] px-3.5 py-2 rounded-lg bg-cream border-2 border-ink text-sm" />
+          </div>
+          <div>
+            <label for="escort_teachers" class="block text-xs font-bold text-ink mb-1.5">
+              10. {pick(lang, 'Number of Escort Teachers', 'साथ आने वाले शिक्षकों की संख्या')} *
+            </label>
+            <input id="escort_teachers" type="number" min="0" value="2" required placeholder="Number of teachers" class="w-full min-h-[44px] px-3.5 py-2 rounded-lg bg-cream border-2 border-ink text-sm" />
+          </div>
+        </div>
+      </div>
+
+      <!-- Section C – Student Participation -->
+      <div class="bg-white rounded-xl stitch-card p-5 sm:p-6 space-y-4">
+        <h2 class="text-lg font-bold text-royal border-b-2 border-border-warm pb-2">
+          {pick(lang, 'Section C – Student Participation', 'अनुभाग C – छात्र सहभागिता')}
+        </h2>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label for="total_students" class="block text-xs font-bold text-ink mb-1.5">
+              11. {pick(lang, 'Total Number of Participating Students', 'कुल सहभागी छात्रों की संख्या')} *
+            </label>
+            <input id="total_students" type="number" min="1" value="25" required placeholder="Total students" class="w-full min-h-[44px] px-3.5 py-2 rounded-lg bg-cream border-2 border-ink text-sm font-bold" />
+          </div>
+          <div>
+            <label for="count_vi_viii" class="block text-xs font-bold text-ink mb-1.5">
+              12. {pick(lang, 'Class VI to VIII', 'कक्षा VI से VIII')}
+            </label>
+            <input id="count_vi_viii" type="number" min="0" value="10" placeholder="Number of students" class="w-full min-h-[44px] px-3.5 py-2 rounded-lg bg-cream border-2 border-ink text-sm" />
+          </div>
+          <div>
+            <label for="count_ix_x" class="block text-xs font-bold text-ink mb-1.5">
+              13. {pick(lang, 'Class IX to X', 'कक्षा IX से X')}
+            </label>
+            <input id="count_ix_x" type="number" min="0" value="10" placeholder="Number of students" class="w-full min-h-[44px] px-3.5 py-2 rounded-lg bg-cream border-2 border-ink text-sm" />
+          </div>
+          <div>
+            <label for="count_xi_xii" class="block text-xs font-bold text-ink mb-1.5">
+              14. {pick(lang, 'Class XI to XII', 'कक्षा XI से XII')}
+            </label>
+            <input id="count_xi_xii" type="number" min="0" value="5" placeholder="Number of students" class="w-full min-h-[44px] px-3.5 py-2 rounded-lg bg-cream border-2 border-ink text-sm" />
+          </div>
+        </div>
+        <p id="sum-feedback" class="text-xs font-bold text-emerald-700"></p>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
+          <div>
+            <span class="block text-xs font-bold text-ink mb-2">15. {pick(lang, 'Preferred Participation Dates', 'पसंदीदा सहभागिता तिथियाँ')}</span>
+            <div class="space-y-2 text-sm font-medium">
+              {['25 December 2026', '26 December 2026', '27 December 2026'].map((d) => (
+                <label class="flex items-center gap-2.5 cursor-pointer">
+                  <input type="checkbox" name="preferred_dates" value={d} checked class="w-4 h-4 accent-royal" />
+                  <span>{d}</span>
+                </label>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <span class="block text-xs font-bold text-ink mb-2">16. {pick(lang, 'Preferred Language', 'पसंदीदा भाषा')}</span>
+            <div class="space-y-2 text-sm font-medium">
+              {['Hindi', 'English', 'Both'].map((l, idx) => (
+                <label class="flex items-center gap-2.5 cursor-pointer">
+                  <input type="radio" name="preferred_language" value={l} checked={idx === 2} class="w-4 h-4 accent-royal" />
+                  <span>{l}</span>
+                </label>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Section D – Areas of Interest -->
+      <div class="bg-white rounded-xl stitch-card p-5 sm:p-6 space-y-3">
+        <div>
+          <h2 class="text-lg font-bold text-royal">
+            {pick(lang, 'Section D – Areas of Interest', 'अनुभाग D – रुचि के क्षेत्र')}
+          </h2>
+          <p class="text-xs text-ink-muted">{pick(lang, 'Select multiple activities', 'एक या अधिक गतिविधियाँ चुनें')}</p>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-sm font-medium pt-1">
+          {interestOptions.map((act) => (
+            <label class="flex items-center gap-2.5 p-2 rounded-lg hover:bg-cream cursor-pointer">
+              <input type="checkbox" name="interests" value={act} class="w-4 h-4 accent-royal shrink-0" />
+              <span>{act}</span>
+            </label>
+          ))}
+        </div>
+      </div>
+
+      <!-- Section E – Transportation & Declaration -->
+      <div class="bg-white rounded-xl stitch-card p-5 sm:p-6 space-y-4">
+        <h2 class="text-lg font-bold text-royal border-b-2 border-border-warm pb-2">
+          {pick(lang, 'Section E – Transportation & Declaration', 'अनुभाग E – परिवहन एवं घोषणा')}
+        </h2>
+
+        <div>
+          <span class="block text-xs font-bold text-ink mb-2">17. {pick(lang, 'Mode of Transportation', 'परिवहन का माध्यम')}</span>
+          <div class="space-y-2 text-sm font-medium">
+            {['School Bus', 'School Van', 'Self-arranged Transportation'].map((m, idx) => (
+              <label class="flex items-center gap-2.5 cursor-pointer">
+                <input type="radio" name="transport_mode" value={m} checked={idx === 0} class="w-4 h-4 accent-royal" />
+                <span>{m}</span>
+              </label>
+            ))}
+          </div>
+        </div>
+
+        <div>
+          <label for="special_requirements" class="block text-xs font-bold text-ink mb-1.5">
+            18. {pick(lang, 'Special Requirements / Suggestions', 'विशेष आवश्यकताएँ / सुझाव')}
+          </label>
+          <textarea id="special_requirements" rows="2" placeholder="If any" class="w-full px-3.5 py-2 rounded-lg bg-cream border-2 border-ink text-sm"></textarea>
+        </div>
+
+        <label class="flex items-start gap-2.5 p-3 rounded-lg bg-[#FCF8EE] border-2 border-ink text-xs font-bold cursor-pointer">
+          <input id="declaration_confirmed" type="checkbox" required class="mt-0.5 w-4 h-4 accent-royal shrink-0" />
+          <span>
+            {pick(
+              lang,
+              'I confirm that the information provided is correct and our school will follow the festival guidelines.',
+              'मैं पुष्टि करता/करती हूँ कि दी गई जानकारी सही है और हमारा विद्यालय महोत्सव के दिशानिर्देशों का पालन करेगा।'
+            )} *
+          </span>
+        </label>
+
+        <div id="school-error" class="hidden p-3.5 rounded-lg bg-red-100 border-2 border-ink text-xs font-bold text-red-900"></div>
+
+        <div class="flex flex-wrap items-center justify-between gap-3 pt-2">
+          <a href="/register/student" class="text-xs font-bold text-royal underline underline-offset-4">
+            {pick(lang, 'Already approved? Register Students →', 'स्वीकृत विद्यालय कोड है? छात्र पंजीकरण करें →')}
+          </a>
+          <button type="submit" id="school-submit-btn" class="min-h-[44px] px-6 py-3 rounded-md bg-royal text-white stitch-btn font-bold text-sm cursor-pointer">
+            {pick(lang, 'Submit School Registration', 'विद्यालय पंजीकरण सबमिट करें')}
+          </button>
+        </div>
+      </div>
+    </form>
+
+    <!-- Exact Client Confirmation Message -->
+    <div id="school-success" class="hidden mt-6 bg-white border-2 border-ink rounded-xl shadow-[5px_5px_0px_#1E1B18] p-6 sm:p-8 space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b-2 border-border-warm">
+        <span class="px-3 py-1 rounded-full bg-[#BEFFDB] border-2 border-ink text-xs font-bold text-[#002113]">
+          ✓ {pick(lang, 'Registration Received (Pending Approval)', 'पंजीकरण प्राप्त (स्वीकृति लंबित)')}
+        </span>
+        <span id="issued-school-code" class="font-mono text-base font-extrabold text-royal"></span>
+      </div>
+
+      <h2 class="text-2xl font-bold text-ink">Thank you for registering for RES CLF {settings.festival_year}!</h2>
+      <p id="issued-school-name" class="font-bold text-royal text-base"></p>
+      <p class="text-sm text-ink leading-relaxed">
+        We are delighted to welcome your school to the RES Inter-School Children’s Literature Festival {settings.festival_year}, a celebration of literature, imagination, creativity and young voices.
+      </p>
+      <p class="text-sm text-ink leading-relaxed">
+        Our organising team will contact your designated school coordinator regarding participation confirmation, session allotment and festival guidelines.
+      </p>
+      <div class="p-4 rounded-lg bg-gold-soft border-2 border-ink text-sm space-y-1">
+        <p><strong>Dates:</strong> {settings.dates_display_en}</p>
+        <p><strong>Venue:</strong> {settings.venue_name_en}, Bikaner</p>
+      </div>
+      <p class="text-sm font-bold text-royal">Let young minds read, imagine, create and inspire!</p>
+      <p class="text-xs font-bold text-ink-muted">Regards,<br/>Organising Committee<br/>RES CLF {settings.festival_year}</p>
+
+      <div class="pt-3 border-t-2 border-border-warm flex flex-wrap gap-3">
+        <a id="school-status-link" href="/registration-status" class="min-h-[44px] inline-flex items-center px-5 py-2.5 rounded-md bg-royal text-white stitch-btn text-xs font-bold">
+          {tr.nav.status} →
+        </a>
+      </div>
+    </div>
+  </section>
+</BaseLayout>
+
+<script is:inline>
+  (function () {
+    var form = document.getElementById('school-reg-form');
+    if (!form) return;
+    var lang = form.getAttribute('data-lang') || 'en';
+    var f68 = document.getElementById('count_vi_viii');
+    var f910 = document.getElementById('count_ix_x');
+    var f1112 = document.getElementById('count_xi_xii');
+    var fTotal = document.getElementById('total_students');
+    var feedback = document.getElementById('sum-feedback');
+    var errBox = document.getElementById('school-error');
+    var successBox = document.getElementById('school-success');
+
+    function checkSum() {
+      var a = Number(f68.value || 0);
+      var b = Number(f910.value || 0);
+      var c = Number(f1112.value || 0);
+      var total = Number(fTotal.value || 0);
+      var sum = a + b + c;
+      if (sum === total && total > 0) {
+        feedback.textContent = lang === 'hi'
+          ? 'कक्षा योग कुल छात्रों से मेल खाता है (' + sum + ' = ' + total + ')।'
+          : 'Class sum matches total (' + sum + ' = ' + total + ').';
+        feedback.className = 'text-xs font-bold text-emerald-700';
+        return true;
+      }
+      feedback.textContent = lang === 'hi'
+        ? 'त्रुटि: कक्षाओं का योग ' + sum + ' है, जबकि कुल छात्र ' + total + ' हैं।'
+        : 'Mismatch: Class VI–VIII + IX–X + XI–XII = ' + sum + ', but Total = ' + total + '.';
+      feedback.className = 'text-xs font-bold text-red-700';
+      return false;
+    }
+
+    [f68, f910, f1112, fTotal].forEach(function (el) {
+      el.addEventListener('input', checkSum);
+    });
+    checkSum();
+
+    form.addEventListener('submit', async function (e) {
+      e.preventDefault();
+      errBox.classList.add('hidden');
+      if (!checkSum()) return;
+
+      var boardEl = document.querySelector('input[name="affiliation_board"]:checked');
+      var langEl = document.querySelector('input[name="preferred_language"]:checked');
+      var transEl = document.querySelector('input[name="transport_mode"]:checked');
+      var dates = Array.from(document.querySelectorAll('input[name="preferred_dates"]:checked')).map(function (el) { return el.value; });
+      var interests = Array.from(document.querySelectorAll('input[name="interests"]:checked')).map(function (el) { return el.value; });
+
+      var payload = {
+        school_name: document.getElementById('school_name').value,
+        school_address: document.getElementById('school_address').value,
+        city: document.getElementById('city').value,
+        principal_name: document.getElementById('principal_name').value,
+        coordinator_phone: document.getElementById('whatsapp_number').value || document.getElementById('coordinator_phone').value,
+        coordinator_email: document.getElementById('coordinator_email').value,
+        affiliation_board: boardEl ? boardEl.value : 'CBSE',
+        coordinator_name: document.getElementById('coordinator_name').value,
+        coordinator_designation: document.getElementById('coordinator_designation').value,
+        escort_teachers: Number(document.getElementById('escort_teachers').value || 0),
+        count_vi_viii: Number(f68.value),
+        count_ix_x: Number(f910.value),
+        count_xi_xii: Number(f1112.value),
+        total_students: Number(fTotal.value),
+        preferred_dates: dates,
+        preferred_language: langEl ? langEl.value : 'Both',
+        interests: interests,
+        transport_mode: transEl ? transEl.value : 'School Bus',
+        special_requirements: document.getElementById('special_requirements').value,
+        declaration_confirmed: document.getElementById('declaration_confirmed').checked,
+      };
+
+      var btn = document.getElementById('school-submit-btn');
+      btn.disabled = true;
+      try {
+        var res = await fetch('/api/register/school', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        var data = await res.json();
+        if (!res.ok || !data.ok) {
+          errBox.textContent = lang === 'hi' ? (data.error_hi || data.error_en) : (data.error_en || 'Registration failed');
+          errBox.classList.remove('hidden');
+          return;
+        }
+        document.getElementById('issued-school-code').textContent = data.school_code;
+        document.getElementById('issued-school-name').textContent = data.school_name;
+        document.getElementById('school-status-link').href = '/registration-status?code=' + encodeURIComponent(data.school_code);
+        form.classList.add('hidden');
+        successBox.classList.remove('hidden');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  })();
+</script>

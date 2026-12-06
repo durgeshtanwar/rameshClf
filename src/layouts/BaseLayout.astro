@@ -1,0 +1,46 @@
+---
+import '../styles/global.css';
+import Navbar from '../components/Navbar.astro';
+import Footer from '../components/Footer.astro';
+import { pick, type Lang } from '../lib/i18n';
+import type { FestivalSettings } from '../lib/festivalData';
+
+interface Props {
+  lang: Lang;
+  settings: FestivalSettings;
+  title?: string;
+  description?: string;
+}
+
+const { lang, settings, title, description } = Astro.props;
+const siteTitle = pick(lang, settings.festival_title_en, settings.festival_title_hi);
+const pageTitle = title ? `${title} — ${siteTitle}` : siteTitle;
+const metaDesc = description ?? pick(lang, settings.tagline_en, settings.tagline_hi);
+---
+
+<!doctype html>
+<html lang={lang} dir="ltr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>{pageTitle}</title>
+    <meta name="description" content={metaDesc} />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Mukta:wght@600;700;800&family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block"
+      rel="stylesheet"
+    />
+  </head>
+  <body class="min-h-screen flex flex-col bg-cream text-ink antialiased overflow-x-hidden selection:bg-gold-soft selection:text-ink">
+    <Navbar lang={lang} settings={settings} />
+    <main class="flex-1 w-full overflow-x-hidden">
+      <slot />
+    </main>
+    <Footer lang={lang} settings={settings} />
+  </body>
+</html>

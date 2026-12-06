@@ -1,0 +1,707 @@
+---
+import { env } from 'cloudflare:workers';
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { resolveLang } from '../lib/i18n';
+import { getDB, getFestivalSettings, getSessions, getSpeakers, getWorkshops } from '../lib/festivalData';
+import { getStaffContext } from '../lib/auth';
+
+const sheetsToken = String((env as Record<string, unknown>).SHEETS_FEED_TOKEN ?? '');
+const sheetsBase = Astro.url.origin;
+
+const lang = resolveLang(Astro.url, Astro.cookies);
+const db = getDB(Astro.locals);
+const settings = await getFestivalSettings(db);
+const staff = await getStaffContext(Astro.request, Astro.url.origin);
+
+if (!staff || !['super_admin', 'programme_admin'].includes(staff.role)) {
+  return Astro.redirect('/login?next=/dashboard', 302);
+}
+
+const [workshops, speakers, sessions] = await Promise.all([
+  getWorkshops(db),
+  getSpeakers(db),
+  getSessions(db),
+]);
+
+const schoolsRes = db
+  ? await db
+      .prepare(`SELECT id, school_code, school_name, city, coordinator_name, coordinator_email, count_vi_viii, count_ix_x, count_xi_xii, total_students, status, is_demo FROM schools ORDER BY CASE status WHEN 'pending' THEN 0 WHEN 'approved' THEN 1 ELSE 2 END, school_code DESC`)
+      .all<{
+        id: string;
+        school_code: string;
+        school_name: string;
+        city: string;
+        coordinator_name: string;
+        coordinator_email: string;
+        count_vi_viii: number;
+        count_ix_x: number;
+        count_xi_xii: number;
+        total_students: number;
+        status: string;
+        is_demo: number;
+      }>()
+  : { results: [] };
+
+const studentsRes = db
+  ? await db
+      .prepare(`SELECT st.student_code, st.student_name, st.class_grade, st.class_bracket, st.allocated_workshop_slug, COALESCE(sc.school_name, 'Independent') AS school_name FROM students st LEFT JOIN schools sc ON st.school_id = sc.id ORDER BY st.student_code DESC LIMIT 100`)
+      .all<{
+        student_code: string;
+        student_name: string;
+        class_grade: string;
+        class_bracket: string;
+        allocated_workshop_slug: string | null;
+        school_name: string;
+      }>()
+  : { results: [] };
+
+const attRow = db
+  ? await db.prepare(`SELECT COUNT(*) AS cnt FROM attendance`).first<{ cnt: number }>()
+  : { cnt: 0 };
+
+const schools = schoolsRes.results ?? [];
+const students = studentsRes.results ?? [];
+const approvedSchoolsCount = schools.filter((s) => s.status === 'approved').length;
+const pendingSchools = schools.filter((s) => s.status === 'pending');
+const totalCheckins = attRow?.cnt ?? 0;
+---
+
+<BaseLayout lang={lang} settings={settings} title="Festival Operations Dashboard">
+  <section class="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-8">
+    <!-- Top Ops Bar -->
+    <div class="flex flex-wrap items-center justify-between gap-4 pb-5 border-b-2 border-ink">
+      <div>
+        <span class="inline-block px-2.5 py-0.5 rounded-full bg-gold-soft border-2 border-ink text-xs font-bold uppercase mb-1">
+          {staff.role.replace('_', ' ')} • {staff.name}
+        </span>
+        <h1 class="text-2xl sm:text-3xl font-bold text-ink">RES CLF {settings.festival_year} Operations Dashboard</h1>
+      </div>
+      <div class="flex flex-wrap items-center gap-2.5">
+        <a href="/gate-scanner" class="min-h-[40px] inline-flex items-center px-3.5 py-2 rounded-md bg-gold text-ink stitch-btn text-xs font-bold">
+          Gate QR Scanner →
+        </a>
+        <button id="ops-logout-btn" type="button" class="min-h-[40px] px-3.5 py-2 rounded-md bg-ink text-white text-xs font-bold cursor-pointer">
+          Sign Out
+        </button>
+      </div>
+    </div>
+
+    <!-- 1. Overview & Live KPIs -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+      <div class="rounded-xl bg-[#FFEDD5] stitch-card p-5">
+        <p class="text-xs font-bold uppercase text-[#431407]">Approved Schools</p>
+        <p class="text-3xl font-extrabold text-ink mt-1">{approvedSchoolsCount} <span class="text-sm font-semibold text-ink-muted">/ {settings.target_schools} target</span></p>
+      </div>
+      <div class="rounded-xl bg-[#BEFFDB] stitch-card p-5">
+        <p class="text-xs font-bold uppercase text-[#002113]">Registered Students</p>
+        <p class="text-3xl font-extrabold text-ink mt-1">{students.length} <span class="text-sm font-semibold text-ink-muted">/ {settings.target_students} target</span></p>
+      </div>
+      <div class="rounded-xl bg-gold-soft stitch-card p-5">
+        <p class="text-xs font-bold uppercase text-[#2A1700]">Pending School Approvals</p>
+        <p class="text-3xl font-extrabold text-ink mt-1">{pendingSchools.length}</p>
+      </div>
+      <div class="rounded-xl bg-[#DCE1FF] stitch-card p-5">
+        <p class="text-xs font-bold uppercase text-[#001551]">Gate &amp; Workshop Check-ins</p>
+        <p class="text-3xl font-extrabold text-ink mt-1">{totalCheckins}</p>
+      </div>
+    </div>
+
+    <!-- 2. School Approvals Queue (Super Admin) -->
+    <div class="bg-white rounded-xl stitch-card p-6 space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h2 class="text-xl font-bold text-ink">School Registrations &amp; Approvals ({schools.length})</h2>
+        {staff.role !== 'super_admin' && <span class="text-xs font-bold text-ink-muted">Read-only (Super Admin required to approve)</span>}
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-xs sm:text-sm border-2 border-ink">
+          <thead>
+            <tr class="bg-tint border-b-2 border-ink text-left">
+              <th class="p-2.5">Code</th>
+              <th class="p-2.5">School Name</th>
+              <th class="p-2.5">Counts (VI-VIII / IX-X / XI-XII)</th>
+              <th class="p-2.5">Status</th>
+              {staff.role === 'super_admin' && <th class="p-2.5">Actions</th>}
+            </tr>
+          </thead>
+          <tbody>
+            {schools.map((sc) => (
+              <tr class="border-b border-border-warm">
+                <td class="p-2.5 font-mono font-bold">{sc.school_code}</td>
+                <td class="p-2.5 font-bold">{sc.school_name} <span class="font-normal text-ink-muted">({sc.city})</span></td>
+                <td class="p-2.5">{sc.count_vi_viii} / {sc.count_ix_x} / {sc.count_xi_xii} = <strong>{sc.total_students}</strong></td>
+                <td class="p-2.5 uppercase font-bold">{sc.status}</td>
+                {staff.role === 'super_admin' && (
+                  <td class="p-2.5 flex flex-wrap gap-1.5">
+                    {sc.status !== 'approved' && (
+                      <button type="button" data-school-action="approve" data-school-code={sc.school_code} class="px-2.5 py-1 rounded bg-success text-ink border border-ink font-bold cursor-pointer">
+                        Approve + Provision Login
+                      </button>
+                    )}
+                    {sc.status !== 'rejected' && (
+                      <button type="button" data-school-action="reject" data-school-code={sc.school_code} class="px-2.5 py-1 rounded bg-red-100 text-red-900 border border-ink font-bold cursor-pointer">
+                        Reject
+                      </button>
+                    )}
+                  </td>
+                )}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div id="school-action-msg" class="hidden p-3 rounded-md bg-gold-soft border-2 border-ink text-xs font-bold"></div>
+    </div>
+
+    <!-- 3. Workshop Seat Fill Progress & Reports Export -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <div class="lg:col-span-7 bg-white rounded-xl stitch-card p-6 space-y-4">
+        <h2 class="text-xl font-bold text-ink">Workshop Seat Fill (12 Workshops)</h2>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {workshops.map((w) => {
+            const pct = Math.min(100, Math.round((w.filled_seats / w.capacity_cap) * 100));
+            return (
+              <div class="p-3 rounded-lg bg-cream border-2 border-ink space-y-1.5">
+                <div class="flex justify-between text-xs font-bold">
+                  <span>{w.workshop_code} • {w.eligible_group}</span>
+                  <span>{w.filled_seats}/{w.capacity_cap}</span>
+                </div>
+                <div class="w-full h-2.5 rounded-full bg-white border border-ink overflow-hidden">
+                  <div class="h-full bg-royal" style={`width:${pct}%`}></div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      <div class="lg:col-span-5 bg-white rounded-xl stitch-card p-6 space-y-4">
+        <h2 class="text-xl font-bold text-ink">1-Click Reports &amp; Exports</h2>
+        <p class="text-xs text-ink-muted">Download live D1 data in Excel (.xlsx) or CSV format.</p>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs font-bold">
+          <a href="/api/ops/export?type=schools&format=xlsx" class="min-h-[42px] flex items-center justify-center px-3 py-2 rounded-md bg-gold text-ink stitch-btn">Schools (.xlsx)</a>
+          <a href="/api/ops/export?type=students&format=xlsx" class="min-h-[42px] flex items-center justify-center px-3 py-2 rounded-md bg-royal text-white stitch-btn">Students (.xlsx)</a>
+          <a href="/api/ops/export?type=allocations&format=xlsx" class="min-h-[42px] flex items-center justify-center px-3 py-2 rounded-md bg-[#BEFFDB] text-ink stitch-btn">Workshops (.xlsx)</a>
+          <a href="/api/ops/export?type=attendance&format=csv" class="min-h-[42px] flex items-center justify-center px-3 py-2 rounded-md bg-white text-ink stitch-btn">Attendance (.csv)</a>
+        </div>
+
+        {sheetsToken && (
+          <div class="pt-4 border-t-2 border-border-warm space-y-2.5">
+            <h3 class="text-sm font-bold text-royal">Google Sheets Live Sync (=IMPORTDATA)</h3>
+            <p class="text-[11px] text-ink-muted">Paste any formula below into cell <strong>A1</strong> of a Google Sheet to pull live data automatically:</p>
+            <div class="grid grid-cols-2 gap-2 text-[11px] font-bold">
+              {['schools', 'students', 'allocations', 'attendance'].map((feed) => (
+                <button
+                  type="button"
+                  data-copy-formula={`=IMPORTDATA("${sheetsBase}/api/sheets-feed?type=${feed}&token=${sheetsToken}")`}
+                  class="min-h-[36px] px-2.5 py-1.5 rounded border-2 border-ink bg-cream hover:bg-tint cursor-pointer capitalize"
+                >
+                  Copy {feed} Formula
+                </button>
+              ))}
+            </div>
+            <p id="sheets-copy-msg" class="hidden text-[11px] font-bold text-emerald-700"></p>
+          </div>
+        )}
+      </div>
+    </div>
+
+    <!-- 4. Students & Seat Reassignment -->
+    <div class="bg-white rounded-xl stitch-card p-6 space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <h2 class="text-xl font-bold text-ink">Students &amp; Workshop Seat Reassignment</h2>
+        <input id="stu-search" type="text" placeholder="Search student code or name..." class="px-3 py-2 rounded-md bg-cream border-2 border-ink text-xs w-64" />
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-xs sm:text-sm border-2 border-ink" id="students-table">
+          <thead>
+            <tr class="bg-tint border-b-2 border-ink text-left">
+              <th class="p-2.5">Student ID</th>
+              <th class="p-2.5">Name</th>
+              <th class="p-2.5">School</th>
+              <th class="p-2.5">Workshop</th>
+              <th class="p-2.5">QR Pass</th>
+            </tr>
+          </thead>
+          <tbody>
+            {students.map((st) => (
+              <tr class="border-b border-border-warm stu-row" data-search={`${st.student_code} ${st.student_name} ${st.school_name}`.toLowerCase()}>
+                <td class="p-2.5 font-mono font-bold">{st.student_code}</td>
+                <td class="p-2.5 font-bold">{st.student_name} <span class="text-xs font-normal text-ink-muted">({st.class_grade})</span></td>
+                <td class="p-2.5">{st.school_name}</td>
+                <td class="p-2.5">
+                  <select data-reassign-stu={st.student_code} class="px-2 py-1 rounded border border-ink bg-cream text-xs font-bold">
+                    <option value="NONE" selected={!st.allocated_workshop_slug}>None (Sessions Only)</option>
+                    {workshops.map((w) => (
+                      <option value={w.workshop_code} selected={st.allocated_workshop_slug === w.workshop_code}>
+                        {w.workshop_code} ({w.remaining_seats} left)
+                      </option>
+                    ))}
+                  </select>
+                </td>
+                <td class="p-2.5">
+                  <a href={`/pass/${st.student_code}`} class="text-royal font-bold underline">View Pass</a>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- 5. Simple Content & Annual Edition Manager -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <form id="settings-form" class="bg-white rounded-xl stitch-card p-6 space-y-4">
+        <h2 class="text-xl font-bold text-ink">Annual Edition Manager (2026 / 2027 / 2028+)</h2>
+        <div class="grid grid-cols-2 gap-3 text-xs">
+          <div>
+            <label class="block font-bold mb-1">Festival Year</label>
+            <input id="cfg_year" type="number" value={settings.festival_year} class="w-full px-3 py-2 rounded border-2 border-ink bg-cream" />
+          </div>
+          <div>
+            <label class="block font-bold mb-1">ID Year Code</label>
+            <input id="cfg_code" type="text" value={settings.id_year_code} class="w-full px-3 py-2 rounded border-2 border-ink bg-cream" />
+          </div>
+          <div>
+            <label class="block font-bold mb-1">Dates (EN)</label>
+            <input id="cfg_dates_en" type="text" value={settings.dates_display_en} class="w-full px-3 py-2 rounded border-2 border-ink bg-cream" />
+          </div>
+          <div>
+            <label class="block font-bold mb-1">Dates (HI)</label>
+            <input id="cfg_dates_hi" type="text" value={settings.dates_display_hi} class="w-full px-3 py-2 rounded border-2 border-ink bg-cream" />
+          </div>
+          <div class="col-span-2">
+            <label class="block font-bold mb-1">Venue Name</label>
+            <input id="cfg_venue" type="text" value={settings.venue_name_en} class="w-full px-3 py-2 rounded border-2 border-ink bg-cream" />
+          </div>
+          <div>
+            <label class="block font-bold mb-1">Registration Gate</label>
+            <select id="cfg_reg_status" class="w-full px-3 py-2 rounded border-2 border-ink bg-cream">
+              <option value="open" selected={settings.registration_status === 'open'}>open</option>
+              <option value="closed" selected={settings.registration_status === 'closed'}>closed</option>
+              <option value="upcoming" selected={settings.registration_status === 'upcoming'}>upcoming</option>
+            </select>
+          </div>
+          <div>
+            <label class="block font-bold mb-1">Proposed Targets (Schools / Students)</label>
+            <div class="flex gap-2">
+              <input id="cfg_t_sch" type="number" value={settings.target_schools} class="w-1/2 px-2 py-2 rounded border-2 border-ink bg-cream" />
+              <input id="cfg_t_stu" type="number" value={settings.target_students} class="w-1/2 px-2 py-2 rounded border-2 border-ink bg-cream" />
+            </div>
+          </div>
+        </div>
+        <button type="submit" class="px-5 py-2.5 rounded-md bg-royal text-white stitch-btn text-xs font-bold cursor-pointer">
+          Save Annual Settings
+        </button>
+        <p id="cfg-msg" class="hidden text-xs font-bold text-emerald-700"></p>
+      </form>
+
+      <form id="ann-form" class="bg-white rounded-xl stitch-card p-6 space-y-4">
+        <h2 class="text-xl font-bold text-ink">Quick Publish Announcement</h2>
+        <div class="space-y-3 text-xs">
+          <div>
+            <label class="block font-bold mb-1">Title (English)</label>
+            <input id="ann_title_en" type="text" required class="w-full px-3 py-2 rounded border-2 border-ink bg-cream" />
+          </div>
+          <div>
+            <label class="block font-bold mb-1">Title (Hindi)</label>
+            <input id="ann_title_hi" type="text" class="w-full px-3 py-2 rounded border-2 border-ink bg-cream" />
+          </div>
+          <div>
+            <label class="block font-bold mb-1">Body (English)</label>
+            <textarea id="ann_body_en" rows="3" required class="w-full px-3 py-2 rounded border-2 border-ink bg-cream"></textarea>
+          </div>
+        </div>
+        <button type="submit" class="px-5 py-2.5 rounded-md bg-gold text-ink stitch-btn text-xs font-bold cursor-pointer">
+          Publish to /news
+        </button>
+        <p id="ann-msg" class="hidden text-xs font-bold text-emerald-700"></p>
+      </form>
+    </div>
+    <!-- 6. Website Content Manager (Speakers, Sessions & Workshops) -->
+    <div class="bg-white rounded-xl stitch-card p-6 space-y-5">
+      <div class="flex flex-wrap items-center justify-between gap-3 border-b-2 border-border-warm pb-3">
+        <div>
+          <h2 class="text-xl font-bold text-ink">Website Content Manager</h2>
+          <p class="text-xs text-ink-muted">Edit speaker names, session titles/times, and workshop capacities directly on the live website.</p>
+        </div>
+        <div class="inline-flex rounded-lg border-2 border-ink bg-tint p-0.5 text-xs font-bold">
+          <button type="button" data-cms-tab="speakers" class="cms-tab-btn px-3 py-1.5 rounded-md bg-royal text-white cursor-pointer">Speakers ({speakers.length})</button>
+          <button type="button" data-cms-tab="sessions" class="cms-tab-btn px-3 py-1.5 rounded-md text-ink cursor-pointer">Sessions ({sessions.length})</button>
+          <button type="button" data-cms-tab="workshops" class="cms-tab-btn px-3 py-1.5 rounded-md text-ink cursor-pointer">Workshops ({workshops.length})</button>
+        </div>
+      </div>
+
+      <!-- TAB: SPEAKERS -->
+      <div id="cms-panel-speakers" class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <div class="lg:col-span-5 space-y-2 max-h-80 overflow-y-auto pr-1">
+          <button type="button" id="new-speaker-btn" class="w-full py-2 px-3 rounded-md bg-gold text-ink stitch-btn text-xs font-bold cursor-pointer">+ Add New Speaker</button>
+          {speakers.map((sp) => (
+            <button
+              type="button"
+              data-edit-speaker={JSON.stringify(sp)}
+              class="w-full text-left p-3 rounded-lg bg-cream border-2 border-ink hover:bg-tint text-xs cursor-pointer"
+            >
+              <span class="font-bold text-ink block">{sp.name_en}</span>
+              <span class="text-ink-muted">{sp.role_en}</span>
+            </button>
+          ))}
+        </div>
+        <form id="speaker-cms-form" class="lg:col-span-7 space-y-3 text-xs">
+          <input type="hidden" id="sp_id" value="" />
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div><label class="block font-bold mb-1">Name (EN) *</label><input id="sp_name_en" type="text" required class="w-full px-3 py-2 rounded border-2 border-ink bg-cream" /></div>
+            <div><label class="block font-bold mb-1">Name (HI)</label><input id="sp_name_hi" type="text" class="w-full px-3 py-2 rounded border-2 border-ink bg-cream" /></div>
+            <div><label class="block font-bold mb-1">Role (EN) *</label><input id="sp_role_en" type="text" required class="w-full px-3 py-2 rounded border-2 border-ink bg-cream" /></div>
+            <div><label class="block font-bold mb-1">Role (HI)</label><input id="sp_role_hi" type="text" class="w-full px-3 py-2 rounded border-2 border-ink bg-cream" /></div>
+          </div>
+          <div><label class="block font-bold mb-1">Bio (EN)</label><textarea id="sp_bio_en" rows="2" class="w-full px-3 py-2 rounded border-2 border-ink bg-cream"></textarea></div>
+          <div><label class="block font-bold mb-1">Bio (HI)</label><textarea id="sp_bio_hi" rows="2" class="w-full px-3 py-2 rounded border-2 border-ink bg-cream"></textarea></div>
+          <label class="inline-flex items-center gap-2 font-bold cursor-pointer"><input id="sp_featured" type="checkbox" class="w-4 h-4 accent-royal" /> Featured on Home / Speakers</label>
+          <div class="flex gap-2">
+            <button type="submit" class="px-4 py-2 rounded-md bg-royal text-white stitch-btn font-bold cursor-pointer">Save Speaker</button>
+            <button type="button" id="del-speaker-btn" class="hidden px-4 py-2 rounded-md bg-red-100 text-red-900 border-2 border-ink font-bold cursor-pointer">Delete</button>
+          </div>
+          <p id="sp-cms-msg" class="hidden font-bold text-emerald-700"></p>
+        </form>
+      </div>
+
+      <!-- TAB: SESSIONS -->
+      <div id="cms-panel-sessions" class="hidden grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <div class="lg:col-span-5 space-y-2 max-h-96 overflow-y-auto pr-1">
+          {sessions.map((s) => (
+            <button
+              type="button"
+              data-edit-session={JSON.stringify(s)}
+              class="w-full text-left p-2.5 rounded-lg bg-cream border-2 border-ink hover:bg-tint text-xs cursor-pointer"
+            >
+              <span class="font-mono font-bold text-royal">{s.session_code}</span> • <span class="font-bold">{s.title_en}</span>
+              <span class="block text-ink-muted">Day {s.day_number} • {s.time_slot} • {s.venue_code}</span>
+            </button>
+          ))}
+        </div>
+        <form id="session-cms-form" class="lg:col-span-7 space-y-3 text-xs">
+          <input type="hidden" id="ses_id" value={sessions[0]?.id ?? ''} />
+          <p class="font-bold text-royal" id="ses_code_label">Editing: {sessions[0]?.session_code ?? 'Select a session'}</p>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div><label class="block font-bold mb-1">Title (EN) *</label><input id="ses_title_en" type="text" required value={sessions[0]?.title_en ?? ''} class="w-full px-3 py-2 rounded border-2 border-ink bg-cream" /></div>
+            <div><label class="block font-bold mb-1">Title (HI)</label><input id="ses_title_hi" type="text" value={sessions[0]?.title_hi ?? ''} class="w-full px-3 py-2 rounded border-2 border-ink bg-cream" /></div>
+            <div><label class="block font-bold mb-1">Time Slot</label><input id="ses_time" type="text" value={sessions[0]?.time_slot ?? ''} class="w-full px-3 py-2 rounded border-2 border-ink bg-cream" /></div>
+            <div><label class="block font-bold mb-1">Venue</label><select id="ses_venue" class="w-full px-3 py-2 rounded border-2 border-ink bg-cream"><option value="V1">V1 • Main Auditorium</option><option value="V2">V2 • Literary Pavilion</option><option value="V3">V3 • Dialogue Hall</option></select></div>
+            <div><label class="block font-bold mb-1">Zone</label><select id="ses_zone" class="w-full px-3 py-2 rounded border-2 border-ink bg-cream">{['Z1','Z2','Z3','Z4','Z5','Z6','Z7','Z8'].map((z) => <option value={z}>{z}</option>)}</select></div>
+            <div><label class="block font-bold mb-1">Speaker</label><select id="ses_speaker" class="w-full px-3 py-2 rounded border-2 border-ink bg-cream"><option value="">Unassigned</option>{speakers.map((sp) => <option value={sp.id}>{sp.name_en}</option>)}</select></div>
+            <div><label class="block font-bold mb-1">Target Group</label><input id="ses_group" type="text" value={sessions[0]?.target_group ?? 'All'} class="w-full px-3 py-2 rounded border-2 border-ink bg-cream" /></div>
+            <div><label class="block font-bold mb-1">Language</label><select id="ses_lang" class="w-full px-3 py-2 rounded border-2 border-ink bg-cream"><option value="Bilingual">Bilingual</option><option value="English">English</option><option value="Hindi">Hindi</option></select></div>
+          </div>
+          <div><label class="block font-bold mb-1">Description (EN)</label><textarea id="ses_desc_en" rows="2" class="w-full px-3 py-2 rounded border-2 border-ink bg-cream">{sessions[0]?.description_en ?? ''}</textarea></div>
+          <div><label class="block font-bold mb-1">Description (HI)</label><textarea id="ses_desc_hi" rows="2" class="w-full px-3 py-2 rounded border-2 border-ink bg-cream">{sessions[0]?.description_hi ?? ''}</textarea></div>
+          <button type="submit" class="px-4 py-2 rounded-md bg-royal text-white stitch-btn font-bold cursor-pointer">Save Session</button>
+          <p id="ses-cms-msg" class="hidden font-bold text-emerald-700"></p>
+        </form>
+      </div>
+
+      <!-- TAB: WORKSHOPS -->
+      <div id="cms-panel-workshops" class="hidden grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <div class="lg:col-span-5 space-y-2 max-h-96 overflow-y-auto pr-1">
+          {workshops.map((w) => (
+            <button
+              type="button"
+              data-edit-workshop={JSON.stringify(w)}
+              class="w-full text-left p-2.5 rounded-lg bg-cream border-2 border-ink hover:bg-tint text-xs cursor-pointer"
+            >
+              <span class="font-mono font-bold text-royal">{w.workshop_code}</span> • <span class="font-bold">{w.title_en}</span>
+              <span class="block text-ink-muted">Day {w.day_number} • {w.eligible_group} • Cap: {w.capacity_cap}</span>
+            </button>
+          ))}
+        </div>
+        <form id="workshop-cms-form" class="lg:col-span-7 space-y-3 text-xs">
+          <input type="hidden" id="ws_id" value={workshops[0]?.id ?? ''} />
+          <p class="font-bold text-royal" id="ws_code_label">Editing: {workshops[0]?.workshop_code ?? 'Select a workshop'}</p>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div><label class="block font-bold mb-1">Title (EN) *</label><input id="ws_title_en" type="text" required value={workshops[0]?.title_en ?? ''} class="w-full px-3 py-2 rounded border-2 border-ink bg-cream" /></div>
+            <div><label class="block font-bold mb-1">Title (HI)</label><input id="ws_title_hi" type="text" value={workshops[0]?.title_hi ?? ''} class="w-full px-3 py-2 rounded border-2 border-ink bg-cream" /></div>
+            <div><label class="block font-bold mb-1">Time Slot</label><input id="ws_time" type="text" value={workshops[0]?.time_slot ?? ''} class="w-full px-3 py-2 rounded border-2 border-ink bg-cream" /></div>
+            <div><label class="block font-bold mb-1">Eligible Group</label><input id="ws_group" type="text" value={workshops[0]?.eligible_group ?? 'All'} class="w-full px-3 py-2 rounded border-2 border-ink bg-cream" /></div>
+            <div><label class="block font-bold mb-1">Seat Capacity Cap *</label><input id="ws_cap" type="number" min="1" value={workshops[0]?.capacity_cap ?? 30} class="w-full px-3 py-2 rounded border-2 border-ink bg-cream font-bold" /></div>
+          </div>
+          <div><label class="block font-bold mb-1">Description (EN)</label><textarea id="ws_desc_en" rows="2" class="w-full px-3 py-2 rounded border-2 border-ink bg-cream">{workshops[0]?.description_en ?? ''}</textarea></div>
+          <div><label class="block font-bold mb-1">Description (HI)</label><textarea id="ws_desc_hi" rows="2" class="w-full px-3 py-2 rounded border-2 border-ink bg-cream">{workshops[0]?.description_hi ?? ''}</textarea></div>
+          <button type="submit" class="px-4 py-2 rounded-md bg-royal text-white stitch-btn font-bold cursor-pointer">Save Workshop</button>
+          <p id="ws-cms-msg" class="hidden font-bold text-emerald-700"></p>
+        </form>
+      </div>
+    </div>
+  </section>
+</BaseLayout>
+
+<script is:inline>
+  (function () {
+    document.querySelectorAll('[data-copy-formula]').forEach(function (btn) {
+      btn.addEventListener('click', async function () {
+        var formula = btn.getAttribute('data-copy-formula');
+        try {
+          await navigator.clipboard.writeText(formula);
+          var msg = document.getElementById('sheets-copy-msg');
+          if (msg) {
+            msg.textContent = 'Copied =IMPORTDATA(...) formula! Paste into cell A1 in Google Sheets.';
+            msg.classList.remove('hidden');
+          }
+        } catch {
+          prompt('Copy this formula into cell A1 of Google Sheets:', formula);
+        }
+      });
+    });
+
+    document.getElementById('ops-logout-btn').addEventListener('click', async function () {
+      await fetch('/api/auth/sign-out', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      window.location.href = '/login';
+    });
+
+    document.querySelectorAll('[data-school-action]').forEach(function (btn) {
+      btn.addEventListener('click', async function () {
+        var action = btn.getAttribute('data-school-action');
+        var code = btn.getAttribute('data-school-code');
+        var res = await fetch('/api/ops/schools', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ school_code: code, action: action, provision_coordinator: action === 'approve' }),
+        });
+        var data = await res.json();
+        var msg = document.getElementById('school-action-msg');
+        msg.textContent = data.ok
+          ? code + ' -> ' + data.status + (data.provisioned_email ? ' (Coordinator login: ' + data.provisioned_email + ' / ' + data.temp_password + ')' : '')
+          : (data.error || 'Action failed');
+        msg.classList.remove('hidden');
+        if (data.ok) setTimeout(function () { location.reload(); }, 1200);
+      });
+    });
+
+    document.getElementById('stu-search').addEventListener('input', function (e) {
+      var q = e.target.value.toLowerCase();
+      document.querySelectorAll('.stu-row').forEach(function (tr) {
+        tr.style.display = tr.getAttribute('data-search').includes(q) ? '' : 'none';
+      });
+    });
+
+    document.querySelectorAll('[data-reassign-stu]').forEach(function (sel) {
+      sel.addEventListener('change', async function () {
+        var code = sel.getAttribute('data-reassign-stu');
+        var ws = sel.value;
+        var res = await fetch('/api/ops/reassign-workshop', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ student_code: code, workshop_code: ws }),
+        });
+        var data = await res.json();
+        if (!data.ok) alert(data.error || 'Reassignment failed');
+      });
+    });
+
+    document.getElementById('settings-form').addEventListener('submit', async function (e) {
+      e.preventDefault();
+      var res = await fetch('/api/ops/cms', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          entity: 'festival_settings',
+          festival_year: Number(document.getElementById('cfg_year').value),
+          id_year_code: document.getElementById('cfg_code').value,
+          dates_display_en: document.getElementById('cfg_dates_en').value,
+          dates_display_hi: document.getElementById('cfg_dates_hi').value,
+          venue_name_en: document.getElementById('cfg_venue').value,
+          registration_status: document.getElementById('cfg_reg_status').value,
+          target_schools: Number(document.getElementById('cfg_t_sch').value),
+          target_students: Number(document.getElementById('cfg_t_stu').value),
+        }),
+      });
+      if (res.ok) {
+        var el = document.getElementById('cfg-msg');
+        el.textContent = 'Saved festival_settings!';
+        el.classList.remove('hidden');
+      }
+    });
+
+    document.getElementById('ann-form').addEventListener('submit', async function (e) {
+      e.preventDefault();
+      var res = await fetch('/api/ops/cms', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          entity: 'announcement',
+          title_en: document.getElementById('ann_title_en').value,
+          title_hi: document.getElementById('ann_title_hi').value,
+          body_en: document.getElementById('ann_body_en').value,
+        }),
+      });
+      if (res.ok) {
+        var el = document.getElementById('ann-msg');
+        el.textContent = 'Announcement published!';
+        el.classList.remove('hidden');
+        e.target.reset();
+      }
+    });
+
+    // Website Content Manager Tabs & Forms
+    document.querySelectorAll('[data-cms-tab]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var tab = btn.getAttribute('data-cms-tab');
+        ['speakers', 'sessions', 'workshops'].forEach(function (t) {
+          document.getElementById('cms-panel-' + t).classList.toggle('hidden', t !== tab);
+        });
+        document.querySelectorAll('.cms-tab-btn').forEach(function (b) {
+          var active = b.getAttribute('data-cms-tab') === tab;
+          b.className = active
+            ? 'cms-tab-btn px-3 py-1.5 rounded-md bg-royal text-white cursor-pointer'
+            : 'cms-tab-btn px-3 py-1.5 rounded-md text-ink cursor-pointer';
+        });
+      });
+    });
+
+    document.getElementById('new-speaker-btn').addEventListener('click', function () {
+      document.getElementById('sp_id').value = '';
+      document.getElementById('sp_name_en').value = '';
+      document.getElementById('sp_name_hi').value = '';
+      document.getElementById('sp_role_en').value = '';
+      document.getElementById('sp_role_hi').value = '';
+      document.getElementById('sp_bio_en').value = '';
+      document.getElementById('sp_bio_hi').value = '';
+      document.getElementById('sp_featured').checked = true;
+      document.getElementById('del-speaker-btn').classList.add('hidden');
+    });
+
+    document.querySelectorAll('[data-edit-speaker]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var sp = JSON.parse(btn.getAttribute('data-edit-speaker'));
+        document.getElementById('sp_id').value = sp.id;
+        document.getElementById('sp_name_en').value = sp.name_en || '';
+        document.getElementById('sp_name_hi').value = sp.name_hi || '';
+        document.getElementById('sp_role_en').value = sp.role_en || '';
+        document.getElementById('sp_role_hi').value = sp.role_hi || '';
+        document.getElementById('sp_bio_en').value = sp.bio_en || '';
+        document.getElementById('sp_bio_hi').value = sp.bio_hi || '';
+        document.getElementById('sp_featured').checked = sp.featured === 1;
+        document.getElementById('del-speaker-btn').classList.remove('hidden');
+      });
+    });
+
+    document.getElementById('speaker-cms-form').addEventListener('submit', async function (e) {
+      e.preventDefault();
+      var res = await fetch('/api/ops/cms', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          entity: 'speaker',
+          action: 'save',
+          id: document.getElementById('sp_id').value,
+          name_en: document.getElementById('sp_name_en').value,
+          name_hi: document.getElementById('sp_name_hi').value,
+          role_en: document.getElementById('sp_role_en').value,
+          role_hi: document.getElementById('sp_role_hi').value,
+          bio_en: document.getElementById('sp_bio_en').value,
+          bio_hi: document.getElementById('sp_bio_hi').value,
+          featured: document.getElementById('sp_featured').checked,
+        }),
+      });
+      if (res.ok) {
+        var m = document.getElementById('sp-cms-msg');
+        m.textContent = 'Speaker saved! Reloading...';
+        m.classList.remove('hidden');
+        setTimeout(function () { location.reload(); }, 700);
+      }
+    });
+
+    document.getElementById('del-speaker-btn').addEventListener('click', async function () {
+      var id = document.getElementById('sp_id').value;
+      if (!id) return;
+      var res = await fetch('/api/ops/cms', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ entity: 'speaker', action: 'delete', id: id }),
+      });
+      if (res.ok) location.reload();
+    });
+
+    document.querySelectorAll('[data-edit-session]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var s = JSON.parse(btn.getAttribute('data-edit-session'));
+        document.getElementById('ses_id').value = s.id;
+        document.getElementById('ses_code_label').textContent = 'Editing: ' + s.session_code;
+        document.getElementById('ses_title_en').value = s.title_en || '';
+        document.getElementById('ses_title_hi').value = s.title_hi || '';
+        document.getElementById('ses_time').value = s.time_slot || '';
+        document.getElementById('ses_venue').value = s.venue_code || 'V1';
+        document.getElementById('ses_zone').value = s.zone_code || 'Z1';
+        document.getElementById('ses_speaker').value = s.speaker_id || '';
+        document.getElementById('ses_group').value = s.target_group || 'All';
+        document.getElementById('ses_lang').value = s.session_language || 'Bilingual';
+        document.getElementById('ses_desc_en').value = s.description_en || '';
+        document.getElementById('ses_desc_hi').value = s.description_hi || '';
+      });
+    });
+
+    document.getElementById('session-cms-form').addEventListener('submit', async function (e) {
+      e.preventDefault();
+      var res = await fetch('/api/ops/cms', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          entity: 'session',
+          id: document.getElementById('ses_id').value,
+          title_en: document.getElementById('ses_title_en').value,
+          title_hi: document.getElementById('ses_title_hi').value,
+          time_slot: document.getElementById('ses_time').value,
+          venue_code: document.getElementById('ses_venue').value,
+          zone_code: document.getElementById('ses_zone').value,
+          speaker_id: document.getElementById('ses_speaker').value,
+          target_group: document.getElementById('ses_group').value,
+          session_language: document.getElementById('ses_lang').value,
+          description_en: document.getElementById('ses_desc_en').value,
+          description_hi: document.getElementById('ses_desc_hi').value,
+        }),
+      });
+      if (res.ok) {
+        var m = document.getElementById('ses-cms-msg');
+        m.textContent = 'Session saved!';
+        m.classList.remove('hidden');
+      }
+    });
+
+    document.querySelectorAll('[data-edit-workshop]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var w = JSON.parse(btn.getAttribute('data-edit-workshop'));
+        document.getElementById('ws_id').value = w.id;
+        document.getElementById('ws_code_label').textContent = 'Editing: ' + w.workshop_code;
+        document.getElementById('ws_title_en').value = w.title_en || '';
+        document.getElementById('ws_title_hi').value = w.title_hi || '';
+        document.getElementById('ws_time').value = w.time_slot || '';
+        document.getElementById('ws_group').value = w.eligible_group || 'All';
+        document.getElementById('ws_cap').value = w.capacity_cap || 30;
+        document.getElementById('ws_desc_en').value = w.description_en || '';
+        document.getElementById('ws_desc_hi').value = w.description_hi || '';
+      });
+    });
+
+    document.getElementById('workshop-cms-form').addEventListener('submit', async function (e) {
+      e.preventDefault();
+      var res = await fetch('/api/ops/cms', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          entity: 'workshop',
+          id: document.getElementById('ws_id').value,
+          title_en: document.getElementById('ws_title_en').value,
+          title_hi: document.getElementById('ws_title_hi').value,
+          time_slot: document.getElementById('ws_time').value,
+          eligible_group: document.getElementById('ws_group').value,
+          capacity_cap: Number(document.getElementById('ws_cap').value),
+          description_en: document.getElementById('ws_desc_en').value,
+          description_hi: document.getElementById('ws_desc_hi').value,
+        }),
+      });
+      if (res.ok) {
+        var m = document.getElementById('ws-cms-msg');
+        m.textContent = 'Workshop saved!';
+        m.classList.remove('hidden');
+      }
+    });
+  })();
+</script>

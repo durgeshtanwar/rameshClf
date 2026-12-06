@@ -1,0 +1,24 @@
+---
+import type { FestivalZone } from '../lib/festivalData';
+
+interface Props {
+  zone?: FestivalZone;
+  zoneCode?: string;
+  compact?: boolean;
+}
+
+const { zone, zoneCode, compact = false } = Astro.props;
+const bg = zone?.badge_bg ?? '#DCE1FF';
+const text = zone?.badge_text ?? '#001551';
+const label = zone ? zone.name_hi : (zoneCode ?? 'Z1');
+const sub = zone?.subtitle_en ?? '';
+---
+
+<span
+  class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-bold border-2 border-ink shadow-[2px_2px_0px_#1E1B18]"
+  style={`background-color: ${bg}; color: ${text};`}
+>
+  <span>{zone?.zone_code ?? zoneCode}</span>
+  <span>{label}</span>
+  {!compact && sub && <span class="opacity-80 font-medium hidden sm:inline">• {sub}</span>}
+</span>

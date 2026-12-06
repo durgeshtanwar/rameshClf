@@ -1,0 +1,37 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { resolveLang, pick, t } from '../lib/i18n';
+import { getDB, getFestivalSettings, getAnnouncements } from '../lib/festivalData';
+
+const lang = resolveLang(Astro.url, Astro.cookies);
+const tr = t(lang);
+const db = getDB(Astro.locals);
+const [settings, announcements] = await Promise.all([getFestivalSettings(db), getAnnouncements(db)]);
+---
+
+<BaseLayout lang={lang} settings={settings} title={tr.nav.news}>
+  <section class="max-w-4xl mx-auto px-4 py-12">
+    <div class="flex flex-wrap items-center gap-3 mb-3">
+      <h1 class="text-3xl sm:text-4xl font-bold text-royal">{tr.nav.news}</h1>
+      <span class="px-2.5 py-1 rounded bg-gold-soft text-ink text-xs font-bold border border-gold/30">{tr.badges.demoData}</span>
+    </div>
+    <p class="text-ink-muted mb-8">
+      {pick(lang, 'Official circulars, schedule updates, and festival announcements.', 'आधिकारिक परिपत्र, समय-सारणी अद्यतन और महोत्सव सूचनाएँ।')}
+    </p>
+
+    <div class="space-y-5">
+      {announcements.map((a) => (
+        <article class="bg-white border border-border-warm rounded-xl p-6">
+          <div class="flex flex-wrap items-center gap-2 mb-2 text-xs">
+            {a.is_pinned === 1 && (
+              <span class="px-2 py-0.5 rounded bg-royal text-white font-bold">Pinned</span>
+            )}
+            <time class="text-ink-muted">{a.published_at.slice(0, 10)}</time>
+          </div>
+          <h2 class="text-xl font-bold text-ink mb-2">{pick(lang, a.title_en, a.title_hi)}</h2>
+          <p class="text-sm text-ink-muted leading-relaxed">{pick(lang, a.body_en, a.body_hi)}</p>
+        </article>
+      ))}
+    </div>
+  </section>
+</BaseLayout>

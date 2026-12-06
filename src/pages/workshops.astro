@@ -1,0 +1,85 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import ZoneBadge from '../components/ZoneBadge.astro';
+import { resolveLang, pick, t } from '../lib/i18n';
+import { getDB, getFestivalSettings, getZones, getWorkshops } from '../lib/festivalData';
+
+const lang = resolveLang(Astro.url, Astro.cookies);
+const tr = t(lang);
+const db = getDB(Astro.locals);
+
+const dayFilter = Astro.url.searchParams.get('day') || 'all';
+const bandFilter = Astro.url.searchParams.get('band') || 'all';
+
+const [settings, zones, allWorkshops] = await Promise.all([
+  getFestivalSettings(db),
+  getZones(db),
+  getWorkshops(db),
+]);
+
+const zoneMap = new Map(zones.map((z) => [z.zone_code, z]));
+const filtered = allWorkshops.filter((w) => {
+  if (dayFilter !== 'all' && String(w.day_number) !== dayFilter) return false;
+  if (bandFilter !== 'all' && w.eligible_group !== bandFilter) return false;
+  return true;
+});
+---
+
+<BaseLayout lang={lang} settings={settings} title={tr.nav.workshops}>
+  <section class="max-w-7xl mx-auto px-4 py-12">
+    <h1 class="text-3xl sm:text-4xl font-bold text-royal mb-2">{tr.nav.workshops} (12)</h1>
+    <p class="text-ink-muted mb-6">
+      {pick(lang, 'Hands-on creative workshops with strict seat caps (25–35 seats) and live availability.', 'सीमित सीट क्षमता (25–35 सीटें) और लाइव उपलब्धता के साथ 12 सृजनात्मक कार्यशालाएँ।')}
+    </p>
+
+    <form method="get" class="bg-white border border-border-warm rounded-xl p-4 mb-8 flex flex-wrap gap-3 items-center">
+      <select name="day" class="px-3 py-2 rounded-lg border border-border-warm bg-cream text-sm">
+        <option value="all" selected={dayFilter === 'all'}>{tr.filters.allDays}</option>
+        <option value="1" selected={dayFilter === '1'}>{tr.sections.day1}</option>
+        <option value="2" selected={dayFilter === '2'}>{tr.sections.day2}</option>
+        <option value="3" selected={dayFilter === '3'}>{tr.sections.day3}</option>
+      </select>
+      <select name="band" class="px-3 py-2 rounded-lg border border-border-warm bg-cream text-sm">
+        <option value="all" selected={bandFilter === 'all'}>{tr.filters.allBrackets}</option>
+        <option value="VI-VIII" selected={bandFilter === 'VI-VIII'}>VI-VIII</option>
+        <option value="IX-XII" selected={bandFilter === 'IX-XII'}>IX-XII</option>
+        <option value="VI-X" selected={bandFilter === 'VI-X'}>VI-X</option>
+        <option value="All" selected={bandFilter === 'All'}>All (VI-XII)</option>
+      </select>
+      <button type="submit" class="px-4 py-2 rounded-lg bg-royal text-white text-sm font-semibold cursor-pointer">Apply</button>
+      <a href="/workshops" class="px-3 py-2 rounded-lg border border-border-warm text-sm text-ink-muted hover:text-ink">{tr.filters.reset}</a>
+    </form>
+
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+      {filtered.map((w) => {
+        const pct = Math.min(100, Math.round((w.filled_seats / w.capacity_cap) * 100));
+        return (
+          <article class="bg-white border border-border-warm rounded-xl p-6 flex flex-col justify-between gap-4">
+            <div>
+              <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                <span class="text-xs font-bold text-royal bg-cream px-2.5 py-1 rounded border border-border-warm">
+                  {w.workshop_code} • Day {w.day_number} • {w.time_slot}
+                </span>
+                <ZoneBadge zone={zoneMap.get(w.zone_code)} zoneCode={w.zone_code} compact={true} />
+              </div>
+              <h2 class="font-bold text-ink text-lg mb-1">{pick(lang, w.title_en, w.title_hi)}</h2>
+              <p class="text-sm text-ink-muted">{pick(lang, w.description_en, w.description_hi)}</p>
+            </div>
+
+            <div class="pt-3 border-t border-border-warm space-y-2">
+              <div class="flex items-center justify-between text-xs">
+                <span class="font-semibold text-ink">Eligible: {w.eligible_group}</span>
+                <span class={`font-bold ${w.remaining_seats > 0 ? 'text-success' : 'text-error'}`}>
+                  {w.remaining_seats} {tr.sections.of} {w.capacity_cap} {tr.sections.seatsRemaining}
+                </span>
+              </div>
+              <div class="w-full h-2 rounded-full bg-cream overflow-hidden border border-border-warm">
+                <div class="h-full bg-gold transition-all" style={`width: ${pct}%;`}></div>
+              </div>
+            </div>
+          </article>
+        );
+      })}
+    </div>
+  </section>
+</BaseLayout>

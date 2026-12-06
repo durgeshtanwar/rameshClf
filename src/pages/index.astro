@@ -1,0 +1,397 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { resolveLang, pick, t } from '../lib/i18n';
+import {
+  getDB,
+  getFestivalSettings,
+  getZones,
+  getWorkshops,
+} from '../lib/festivalData';
+
+const lang = resolveLang(Astro.url, Astro.cookies);
+const tr = t(lang);
+const db = getDB(Astro.locals);
+
+const [settings, zones, workshops] = await Promise.all([
+  getFestivalSettings(db),
+  getZones(db),
+  getWorkshops(db),
+]);
+
+const featuredWorkshops = workshops.slice(0, 3);
+
+const zonePillColors: Record<string, { bg: string; text: string; icon: string }> = {
+  Z1: { bg: '#F59E0B', text: '#1E1B18', icon: 'auto_stories' },
+  Z2: { bg: '#1D4ED8', text: '#FFFFFF', icon: 'lightbulb' },
+  Z3: { bg: '#F97316', text: '#1E1B18', icon: 'forum' },
+  Z4: { bg: '#10B981', text: '#1E1B18', icon: 'palette' },
+  Z5: { bg: '#FFEEDE', text: '#2A1700', icon: 'extension' },
+  Z6: { bg: '#DCE1FF', text: '#001551', icon: 'storefront' },
+  Z7: { bg: '#FFEDD5', text: '#431407', icon: 'theater_comedy' },
+  Z8: { bg: '#BEFFDB', text: '#002113', icon: 'local_mall' },
+};
+---
+
+<BaseLayout lang={lang} settings={settings}>
+  <!-- 1. Stitch Hero Section (Warm Cream Surface + Storybook Illustration Collage) -->
+  <section id="home" class="relative overflow-hidden border-b-2 border-ink bg-cream">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-12 lg:py-16 grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
+      <!-- Left Column -->
+      <div class="lg:col-span-6 flex flex-col items-start gap-5">
+        <div class="flex flex-wrap items-center gap-3">
+          <img src="/images/clf-logo.jpg" alt="CLF 2026 Event Logo" class="h-14 w-auto rounded-lg bg-white border-2 border-ink shadow-[3px_3px_0px_#1E1B18] object-contain p-1" />
+          <div class="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white border-2 border-ink shadow-[3px_3px_0px_#1E1B18]">
+            <img src="/images/res-logo.jpg" alt="RES Organizing School Logo" class="h-9 w-auto object-contain" />
+            <div class="leading-tight">
+              <span class="block text-[10px] font-bold uppercase text-ink-muted">{pick(lang, 'Organized by', 'आयोजक विद्यालय')}</span>
+              <span class="block text-xs font-bold text-ink">{settings.venue_name_en}</span>
+            </div>
+          </div>
+        </div>
+
+        <span role="status" class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-gold-soft text-[#2A1700] border-2 border-ink shadow-[3px_3px_0px_#1E1B18]">
+          <span class="material-symbols-outlined text-lg" aria-hidden="true">calendar_month</span>
+          <span class="text-xs font-bold tracking-wide uppercase">
+            {pick(lang, '25–27 DECEMBER 2026 • BIKANER', '25–27 दिसम्बर 2026 • बीकानेर')}
+          </span>
+        </span>
+
+        <h1 class="text-3xl sm:text-5xl lg:text-[54px] font-extrabold text-ink leading-[1.12] tracking-tight">
+          {pick(lang, 'READ • IMAGINE • CREATE • EXPLORE', 'पढ़ें • कल्पना करें • रचें • खोजें')}
+        </h1>
+
+        <p class="text-xl sm:text-2xl font-bold text-royal">
+          कहानी से कल्पना तक, कल्पना से सृजन तक।
+        </p>
+
+        <p class="text-base sm:text-lg text-ink-muted max-w-prose leading-relaxed">
+          {pick(
+            lang,
+            `The ${settings.festival_title_en}, hosted by ${settings.venue_name_en}, ${settings.venue_address_en}—three joyful days of stories, workshops, and creative discovery for students in Classes VI to XII.`,
+            `${settings.festival_title_hi} — आयोजक: ${settings.venue_name_en}, ${settings.venue_address_en}। कक्षा VI से XII के विद्यार्थियों के लिए कहानियों, कार्यशालाओं और सृजन का तीन दिवसीय उत्सव।`
+          )}
+        </p>
+
+        <div class="flex flex-wrap items-center gap-4 pt-2">
+          <a
+            href="/register/school"
+            class="min-h-[44px] inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-md bg-royal text-white stitch-btn hover:translate-x-[2px] hover:translate-y-[2px] hover:shadow-[2px_2px_0px_#1E1B18] transition-transform font-bold text-sm"
+          >
+            <span class="material-symbols-outlined text-lg" aria-hidden="true">school</span>
+            <span>{pick(lang, 'Register School', 'विद्यालय पंजीकरण')}</span>
+          </a>
+
+          <a
+            href="/programme"
+            class="min-h-[44px] inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-md bg-gold text-ink stitch-btn hover:translate-x-[2px] hover:translate-y-[2px] hover:shadow-[2px_2px_0px_#1E1B18] transition-transform font-bold text-sm"
+          >
+            <span class="material-symbols-outlined text-lg" aria-hidden="true">auto_stories</span>
+            <span>{pick(lang, 'Explore Programme', 'कार्यक्रम देखें')}</span>
+          </a>
+        </div>
+      </div>
+
+      <!-- Right Column: Stitch Storybook Illustration Collage -->
+      <div class="lg:col-span-6 relative">
+        <div class="relative rounded-xl border-2 border-ink bg-white p-3 shadow-[6px_6px_0px_#1E1B18]">
+          <img
+            src="/images/stitch-hero-1.jpg"
+            alt="Students from Classes VI to XII reading storybooks, sketching, performing on stage, and launching paper airplanes"
+            class="w-full h-auto rounded-lg border-2 border-ink object-cover"
+          />
+          <div class="hidden sm:flex items-center gap-2 absolute -top-5 -right-4 px-3.5 py-2 rounded-full bg-[#BEFFDB] text-[#002113] border-2 border-ink shadow-[3px_3px_0px_#1E1B18]">
+            <svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" aria-hidden="true">
+              <path d="M21 3L3 10.5L10.5 13.5L13.5 21L21 3Z" fill="#10B981" stroke="#1E1B18" stroke-width="2" stroke-linejoin="round"></path>
+              <path d="M21 3L10.5 13.5" stroke="#1E1B18" stroke-width="1.8" stroke-linecap="round"></path>
+            </svg>
+            <span class="text-xs font-bold">{tr.badges.allClasses}</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2. Proposed Festival Scale Strip -->
+  <section class="bg-[#FCF8EE] border-b-2 border-ink py-12 px-4 sm:px-6">
+    <div class="max-w-7xl mx-auto flex flex-col gap-6">
+      <div class="flex flex-wrap items-center justify-between gap-4">
+        <div class="flex flex-col sm:flex-row sm:items-center gap-3">
+          <span class="self-start sm:self-auto px-3.5 py-1 rounded-full bg-gold-bright text-ink border-2 border-ink shadow-[2px_2px_0px_#1E1B18] text-xs font-bold uppercase whitespace-nowrap">
+            {pick(lang, '2026 Festival Targets', '2026 महोत्सव लक्ष्य')}
+          </span>
+          <h2 class="text-xl sm:text-2xl font-bold text-ink">
+            {pick(lang, 'A Three-Day Celebration of Young Voices', 'युवा स्वर और सृजन का तीन दिवसीय उत्सव')}
+          </h2>
+        </div>
+        <p class="text-xs sm:text-sm text-ink-muted">
+          {pick(lang, 'Proposed Inter-School Scale • Bikaner & Beyond', 'प्रस्तावित अंतर-विद्यालयी लक्ष्य • बीकानेर')}
+        </p>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 items-stretch">
+        <article class="h-full rounded-lg bg-gold-soft border-2 border-ink shadow-[4px_4px_0px_#1E1B18] p-5 flex items-center gap-4">
+          <div class="w-12 h-12 rounded-md bg-gold border-2 border-ink flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-ink text-2xl" aria-hidden="true">menu_book</span>
+          </div>
+          <div class="flex flex-col min-w-0">
+            <span class="text-3xl font-extrabold text-ink tabular-nums">36</span>
+            <span class="text-sm font-bold text-ink">{tr.hero.sessionsUnit}</span>
+          </div>
+        </article>
+
+        <article class="h-full rounded-lg bg-[#DCE1FF] border-2 border-ink shadow-[4px_4px_0px_#1E1B18] p-5 flex items-center gap-4">
+          <div class="w-12 h-12 rounded-md bg-royal border-2 border-ink flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-white text-2xl" aria-hidden="true">brush</span>
+          </div>
+          <div class="flex flex-col min-w-0">
+            <span class="text-3xl font-extrabold text-ink tabular-nums">12</span>
+            <span class="text-sm font-bold text-ink">{tr.hero.workshopsUnit}</span>
+          </div>
+        </article>
+
+        <article class="h-full rounded-lg bg-[#FFEDD5] border-2 border-ink shadow-[4px_4px_0px_#1E1B18] p-5 flex items-center gap-4">
+          <div class="w-12 h-12 rounded-md bg-gold-bright border-2 border-ink flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-ink text-2xl" aria-hidden="true">apartment</span>
+          </div>
+          <div class="flex flex-col min-w-0">
+            <span class="text-3xl font-extrabold text-ink tabular-nums">{settings.target_schools}</span>
+            <span class="text-sm font-bold text-ink">{tr.hero.schoolsTargetUnit}</span>
+          </div>
+        </article>
+
+        <article class="h-full rounded-lg bg-[#BEFFDB] border-2 border-ink shadow-[4px_4px_0px_#1E1B18] p-5 flex items-center gap-4">
+          <div class="w-12 h-12 rounded-md bg-success border-2 border-ink flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-ink text-2xl" aria-hidden="true">groups</span>
+          </div>
+          <div class="flex flex-col min-w-0">
+            <span class="text-3xl font-extrabold text-ink tabular-nums">{settings.target_students}</span>
+            <span class="text-sm font-bold text-ink">{tr.hero.studentsTargetUnit}</span>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3. Three-Day Adventure Arc (With Dotted Storybook Trail) -->
+  <section class="py-16 bg-cream border-b-2 border-ink px-4 sm:px-6">
+    <div class="max-w-7xl mx-auto flex flex-col gap-10">
+      <div class="flex flex-col md:flex-row md:items-end justify-between gap-4">
+        <div class="flex flex-col gap-2">
+          <span class="text-xs font-bold text-royal uppercase tracking-wide">
+            {pick(lang, '25–27 December 2026 • Festival Journey', '25–27 दिसम्बर 2026 • महोत्सव यात्रा')}
+          </span>
+          <h2 class="text-2xl sm:text-4xl font-bold text-ink">{tr.sections.arcTitle}</h2>
+        </div>
+        <p class="text-sm sm:text-base text-ink-muted max-w-md">{tr.sections.arcSubtitle}</p>
+      </div>
+
+      <div class="relative">
+        <svg class="hidden lg:block absolute top-1/2 left-0 w-full h-16 -translate-y-1/2 pointer-events-none z-0" viewBox="0 0 1200 80" fill="none" preserveAspectRatio="none" aria-hidden="true">
+          <path d="M120 40 C 300 5, 420 75, 600 40 C 780 5, 900 75, 1080 40" stroke="#1E1B18" stroke-width="3" stroke-dasharray="10 10" stroke-linecap="round"></path>
+        </svg>
+
+        <div class="relative z-10 grid grid-cols-1 lg:grid-cols-3 gap-8 items-stretch">
+          <!-- Day 1 -->
+          <a href="/schedule?day=1" class="h-full rounded-xl bg-white stitch-card p-6 flex flex-col justify-between gap-5 hover:-translate-y-0.5 transition-transform">
+            <div class="flex flex-col gap-4">
+              <div class="flex items-center justify-between gap-3">
+                <span class="px-3.5 py-1 rounded-full bg-gold text-ink border-2 border-ink text-xs font-bold">{tr.sections.day1}</span>
+                <svg viewBox="0 0 40 40" class="w-10 h-10 shrink-0" fill="none" aria-hidden="true">
+                  <circle cx="17" cy="17" r="10" fill="#FFEEDE" stroke="#1E1B18" stroke-width="2.5"></circle>
+                  <path d="M24.5 24.5L34 34" stroke="#1E1B18" stroke-width="3.5" stroke-linecap="round"></path>
+                  <path d="M13 14C14 12.5 16 12 18 12.5" stroke="#F59E0B" stroke-width="2" stroke-linecap="round"></path>
+                </svg>
+              </div>
+              <h3 class="text-2xl font-extrabold text-ink">{pick(lang, settings.day1_theme_en, settings.day1_theme_hi)}</h3>
+              <p class="text-sm sm:text-base text-ink-muted">
+                {pick(lang, 'Inaugural keynote, bilingual storytellers in the courtyard, poetry rhythm, and open mic.', 'उद्घाटन सत्र, लोककथा वाचन, कविता लय और खुला मंच।')}
+              </p>
+            </div>
+            <div class="pt-3 border-t-2 border-border-warm flex items-center justify-between text-xs font-bold text-ink-muted">
+              <span>12 Sessions • 4 Workshops</span>
+              <span class="material-symbols-outlined text-ink text-base" aria-hidden="true">arrow_forward</span>
+            </div>
+          </a>
+
+          <!-- Day 2 -->
+          <a href="/schedule?day=2" class="h-full rounded-xl bg-white stitch-card p-6 flex flex-col justify-between gap-5 hover:-translate-y-0.5 transition-transform">
+            <div class="flex flex-col gap-4">
+              <div class="flex items-center justify-between gap-3">
+                <span class="px-3.5 py-1 rounded-full bg-royal text-white border-2 border-ink text-xs font-bold">{tr.sections.day2}</span>
+                <svg viewBox="0 0 40 40" class="w-10 h-10 shrink-0" fill="none" aria-hidden="true">
+                  <path d="M6 15C6 14 12 13 20 17C28 13 34 14 34 15V31C28 29 22 30 20 33C18 30 12 29 6 31V15Z" fill="#DCE1FF" stroke="#1E1B18" stroke-width="2.5" stroke-linejoin="round"></path>
+                  <path d="M20 17V33" stroke="#1E1B18" stroke-width="2"></path>
+                  <path d="M20 5L21.5 9L25.5 9.5L22.5 12L23.5 16L20 14L16.5 16L17.5 12L14.5 9.5L18.5 9L20 5Z" fill="#F59E0B" stroke="#1E1B18" stroke-width="1.8" stroke-linejoin="round"></path>
+                </svg>
+              </div>
+              <h3 class="text-2xl font-extrabold text-ink">{pick(lang, settings.day2_theme_en, settings.day2_theme_hi)}</h3>
+              <p class="text-sm sm:text-base text-ink-muted">
+                {pick(lang, 'Youth debates at Ideas Chaupal, illustration labs, sci-fi circles, and literary quiz prelims.', 'विचार चौपाल संवाद, चित्रांकन कार्यशालाएँ, विज्ञान कथा और साहित्य प्रश्नोत्तरी।')}
+              </p>
+            </div>
+            <div class="pt-3 border-t-2 border-border-warm flex items-center justify-between text-xs font-bold text-ink-muted">
+              <span>12 Sessions • 4 Workshops</span>
+              <span class="material-symbols-outlined text-ink text-base" aria-hidden="true">arrow_forward</span>
+            </div>
+          </a>
+
+          <!-- Day 3 -->
+          <a href="/schedule?day=3" class="h-full rounded-xl bg-white stitch-card p-6 flex flex-col justify-between gap-5 hover:-translate-y-0.5 transition-transform">
+            <div class="flex flex-col gap-4">
+              <div class="flex items-center justify-between gap-3">
+                <span class="px-3.5 py-1 rounded-full bg-success text-ink border-2 border-ink text-xs font-bold">{tr.sections.day3}</span>
+                <svg viewBox="0 0 40 40" class="w-10 h-10 shrink-0" fill="none" aria-hidden="true">
+                  <path d="M10 32L14 18C18 10 28 6 33 6C33 14 28 22 20 26L10 32Z" fill="#BEFFDB" stroke="#1E1B18" stroke-width="2.5" stroke-linejoin="round"></path>
+                  <path d="M10 32L24 16" stroke="#1E1B18" stroke-width="2" stroke-linecap="round"></path>
+                </svg>
+              </div>
+              <h3 class="text-2xl font-extrabold text-ink">{pick(lang, settings.day3_theme_en, settings.day3_theme_hi)}</h3>
+              <p class="text-sm sm:text-base text-ink-muted">
+                {pick(lang, 'Quiz finale, Junior Kavi Sammelan, Young Entrepreneurs Bazaar, and valedictory awards.', 'प्रश्नोत्तरी महामुकाबला, बाल कवि सम्मेलन, नन्हे उद्यमी बाजार और समापन समारोह।')}
+              </p>
+            </div>
+            <div class="pt-3 border-t-2 border-border-warm flex items-center justify-between text-xs font-bold text-ink-muted">
+              <span>12 Sessions • 4 Workshops</span>
+              <span class="material-symbols-outlined text-ink text-base" aria-hidden="true">arrow_forward</span>
+            </div>
+          </a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4. Eight Festival Zones Grid (4x2) -->
+  <section id="zones" class="py-16 bg-[#FCF8EE] border-b-2 border-ink px-4 sm:px-6">
+    <div class="max-w-7xl mx-auto flex flex-col gap-10">
+      <div class="flex flex-col md:flex-row md:items-end justify-between gap-4">
+        <div class="flex flex-col gap-2">
+          <span class="text-xs font-bold text-royal uppercase tracking-wide">
+            {pick(lang, 'Campus Map • 8 Thematic Worlds', 'परिसर मानचित्र • 8 विषयगत क्षेत्र')}
+          </span>
+          <h2 class="text-2xl sm:text-4xl font-bold text-ink">{tr.sections.zonesTitle}</h2>
+        </div>
+        <a href="/zones" class="text-sm font-bold text-royal underline decoration-2 underline-offset-4">{tr.sections.viewAll} →</a>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 items-stretch">
+        {zones.map((z) => {
+          const pill = zonePillColors[z.zone_code] ?? { bg: '#DCE1FF', text: '#001551', icon: 'auto_stories' };
+          return (
+            <a
+              href={`/zones#${z.zone_code.toLowerCase()}`}
+              class="h-full rounded-lg bg-white stitch-card p-5 flex flex-col justify-between gap-4 hover:translate-x-[2px] hover:translate-y-[2px] hover:shadow-[2px_2px_0px_#1E1B18] transition-transform"
+            >
+              <div class="flex flex-col gap-3">
+                <div class="flex items-center justify-between">
+                  <span
+                    class="px-3 py-1 rounded-full border-2 border-ink text-xs font-bold"
+                    style={`background-color:${pill.bg};color:${pill.text};`}
+                  >
+                    {z.zone_code}
+                  </span>
+                  <span class="material-symbols-outlined text-ink" aria-hidden="true">{pill.icon}</span>
+                </div>
+                <div>
+                  <h3 class="text-lg font-bold text-ink">{z.name_hi}</h3>
+                  <p class="text-base font-bold text-royal">{z.subtitle_en}</p>
+                </div>
+              </div>
+              <p class="text-sm text-ink-muted">{pick(lang, z.description_en, z.description_hi)}</p>
+            </a>
+          );
+        })}
+      </div>
+    </div>
+  </section>
+
+  <!-- 5. Featured Creative Workshops + Bottom Registration Banner -->
+  <section class="py-16 bg-cream px-4 sm:px-6">
+    <div class="max-w-7xl mx-auto flex flex-col gap-12">
+      <div class="flex flex-col md:flex-row md:items-end justify-between gap-4">
+        <div class="flex flex-col gap-2">
+          <span class="text-xs font-bold text-royal uppercase tracking-wide">
+            {pick(lang, 'Hands-On Sessions • Limited Seats', 'प्रायोगिक सत्र • सीमित सीटें')}
+          </span>
+          <h2 class="text-2xl sm:text-4xl font-bold text-ink">{tr.sections.featuredWorkshopsTitle}</h2>
+        </div>
+        <a href="/workshops" class="text-sm font-bold text-royal underline decoration-2 underline-offset-4">
+          {pick(lang, 'View All 12 Workshops', 'सभी 12 कार्यशालाएँ देखें')} →
+        </a>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-8 items-stretch">
+        {featuredWorkshops.map((w, idx) => {
+          const pct = Math.max(8, Math.min(100, Math.round((w.filled_seats / w.capacity_cap) * 100)));
+          const barColors = ['bg-gold', 'bg-royal', 'bg-success'];
+          const barColor = barColors[idx % barColors.length];
+          return (
+            <article class="h-full rounded-xl bg-white stitch-card p-6 flex flex-col justify-between gap-6">
+              <div class="flex flex-col gap-3">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="px-3 py-1 rounded-full bg-gold-soft text-[#2A1700] border-2 border-ink text-xs font-bold">
+                    {w.eligible_group}
+                  </span>
+                  <span class="text-xs font-bold text-ink-muted tabular-nums">
+                    Day {w.day_number} • {w.time_slot}
+                  </span>
+                </div>
+                <h3 class="text-xl font-bold text-ink">{pick(lang, w.title_en, w.title_hi)}</h3>
+                <p class="text-sm text-ink-muted leading-relaxed">{pick(lang, w.description_en, w.description_hi)}</p>
+              </div>
+
+              <div class="flex flex-col gap-4">
+                <div class="flex flex-col gap-1.5">
+                  <div class="flex items-center justify-between text-xs font-bold">
+                    <span class="text-ink">{pick(lang, 'Seat Availability', 'सीट उपलब्धता')}</span>
+                    <span class="text-royal tabular-nums">
+                      {w.remaining_seats} {tr.sections.of} {w.capacity_cap} {tr.sections.seatsRemaining}
+                    </span>
+                  </div>
+                  <div class="w-full h-3 rounded-full bg-tint border-2 border-ink overflow-hidden">
+                    <div class={`h-full ${barColor} border-r-2 border-ink`} style={`width:${pct}%;`}></div>
+                  </div>
+                </div>
+
+                <a
+                  href="/register/student"
+                  class="min-h-[44px] w-full py-2.5 px-4 rounded-md bg-royal text-white stitch-btn text-center font-bold text-sm flex items-center justify-center hover:translate-x-[1px] hover:translate-y-[1px] transition-transform"
+                >
+                  {pick(lang, 'Reserve Seat', 'सीट सुरक्षित करें')}
+                </a>
+              </div>
+            </article>
+          );
+        })}
+      </div>
+
+      <!-- Bottom Registration Banner -->
+      <div class="rounded-xl bg-gold-soft border-2 border-ink shadow-[6px_6px_0px_#1E1B18] p-8 lg:p-10 grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+        <div class="lg:col-span-8 flex flex-col gap-2">
+          <span class="text-xs font-bold text-[#2A1700] uppercase tracking-wide">
+            {pick(lang, 'School Delegations & Individual Readers', 'विद्यालय दल एवं छात्र प्रतिनिधि')}
+          </span>
+          <h2 class="text-2xl sm:text-4xl font-bold text-ink">
+            {pick(lang, 'Bring Your School to RES CLF 2026', 'अपने विद्यालय को आरईएस सीएलएफ 2026 से जोड़ें')}
+          </h2>
+          <p class="text-base text-ink max-w-prose">
+            {tr.sections.ctaBandBody}
+          </p>
+        </div>
+        <div class="lg:col-span-4 flex flex-wrap lg:justify-end gap-4">
+          <a
+            href="/register/school"
+            class="min-h-[44px] inline-flex items-center justify-center px-6 py-3.5 rounded-md bg-royal text-white stitch-btn font-bold text-sm"
+          >
+            {pick(lang, 'Register School', 'विद्यालय पंजीकरण')}
+          </a>
+          <a
+            href="/schedule"
+            class="min-h-[44px] inline-flex items-center justify-center px-6 py-3.5 rounded-md bg-white text-ink stitch-btn font-bold text-sm"
+          >
+            {pick(lang, 'View Schedule', 'समय-सारणी देखें')}
+          </a>
+        </div>
+      </div>
+    </div>
+  </section>
+</BaseLayout>

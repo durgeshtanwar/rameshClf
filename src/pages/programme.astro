@@ -1,0 +1,78 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { resolveLang, pick, t } from '../lib/i18n';
+import { getDB, getFestivalSettings } from '../lib/festivalData';
+
+const lang = resolveLang(Astro.url, Astro.cookies);
+const tr = t(lang);
+const db = getDB(Astro.locals);
+const settings = await getFestivalSettings(db);
+
+const days = [
+  {
+    day: 1,
+    dateEn: 'Friday, 25 December 2026',
+    dateHi: 'शुक्रवार, 25 दिसम्बर 2026',
+    themeEn: settings.day1_theme_en,
+    themeHi: settings.day1_theme_hi,
+    descEn: 'Inaugural keynote, regional folk storytelling, poetry rhythm, teen mysteries, and first open mic.',
+    descHi: 'उद्घाटन सत्र, क्षेत्रीय लोककथाएँ, कविता लय, किशोर जासूसी कथाएँ और प्रथम खुला मंच।',
+  },
+  {
+    day: 2,
+    dateEn: 'Saturday, 26 December 2026',
+    dateHi: 'शनिवार, 26 दिसम्बर 2026',
+    themeEn: settings.day2_theme_en,
+    themeHi: settings.day2_theme_hi,
+    descEn: 'World-building, sci-fi, media literacy, stage adaptations, DIY zines, and literary quiz prelims.',
+    descHi: 'काल्पनिक संसार निर्माण, विज्ञान कथा, मीडिया साक्षरता, नाट्य रूपांतरण और प्रश्नोत्तरी प्रारंभिक दौर।',
+  },
+  {
+    day: 3,
+    dateEn: 'Sunday, 27 December 2026',
+    dateHi: 'रविवार, 27 दिसम्बर 2026',
+    themeEn: settings.day3_theme_en,
+    themeHi: settings.day3_theme_hi,
+    descEn: 'Quiz finale, Junior Kavi Sammelan, calligraphy, Young Bookpreneurs pitch lab, and valedictory awards.',
+    descHi: 'प्रश्नोत्तरी महामुकाबला, बाल कवि सम्मेलन, देवनागरी सुलेख, नन्हे उद्यमी प्रयोगशाला और समापन समारोह।',
+  },
+];
+---
+
+<BaseLayout lang={lang} settings={settings} title={tr.nav.programme}>
+  <section class="max-w-6xl mx-auto px-4 py-12">
+    <h1 class="text-3xl sm:text-4xl font-bold text-royal mb-3">{tr.nav.programme}</h1>
+    <p class="text-ink-muted text-base sm:text-lg mb-8 max-w-3xl">
+      {pick(
+        lang,
+        'Three days, 36 literary sessions across 3 parallel venues, 12 capacity-capped creative workshops, and 8 campus zones.',
+        'तीन दिन, 3 समानांतर मंचों पर 36 साहित्यिक सत्र, सीमित सीटों वाली 12 सृजनात्मक कार्यशालाएँ और 8 परिसर क्षेत्र।'
+      )}
+    </p>
+
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-10">
+      {days.map((d) => (
+        <div class="bg-white border border-border-warm rounded-xl p-6 flex flex-col justify-between">
+          <div>
+            <span class="inline-block px-2.5 py-1 rounded bg-gold-soft text-ink text-xs font-bold mb-3">
+              {pick(lang, d.dateEn, d.dateHi)}
+            </span>
+            <h2 class="font-bold text-xl text-royal mb-2">{pick(lang, d.themeEn, d.themeHi)}</h2>
+            <p class="text-sm text-ink-muted leading-relaxed">{pick(lang, d.descEn, d.descHi)}</p>
+          </div>
+          <div class="mt-5 pt-4 border-t border-border-warm flex gap-3 text-xs font-semibold">
+            <a href={`/schedule?day=${d.day}`} class="text-royal hover:underline">{tr.nav.schedule} →</a>
+            <a href={`/sessions?day=${d.day}`} class="text-gold hover:underline">12 {tr.nav.sessions} →</a>
+          </div>
+        </div>
+      ))}
+    </div>
+
+    <div class="flex flex-wrap gap-3">
+      <a href="/schedule" class="px-5 py-2.5 rounded-lg bg-royal text-white font-semibold text-sm">{tr.nav.schedule}</a>
+      <a href="/sessions" class="px-5 py-2.5 rounded-lg bg-white border border-border-warm text-ink font-semibold text-sm">{tr.nav.sessions} (36)</a>
+      <a href="/workshops" class="px-5 py-2.5 rounded-lg bg-white border border-border-warm text-ink font-semibold text-sm">{tr.nav.workshops} (12)</a>
+      <a href="/zones" class="px-5 py-2.5 rounded-lg bg-white border border-border-warm text-ink font-semibold text-sm">{tr.nav.zones}</a>
+    </div>
+  </section>
+</BaseLayout>

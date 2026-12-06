@@ -1,0 +1,49 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { resolveLang, pick, t } from '../lib/i18n';
+import { getDB, getFestivalSettings, getZones } from '../lib/festivalData';
+
+const lang = resolveLang(Astro.url, Astro.cookies);
+const tr = t(lang);
+const db = getDB(Astro.locals);
+const [settings, zones] = await Promise.all([getFestivalSettings(db), getZones(db)]);
+const z6 = zones.find((z) => z.zone_code === 'Z6');
+const z8 = zones.find((z) => z.zone_code === 'Z8');
+---
+
+<BaseLayout lang={lang} settings={settings} title={tr.nav.exhibition}>
+  <section class="max-w-6xl mx-auto px-4 py-12">
+    <h1 class="text-3xl sm:text-4xl font-bold text-royal mb-3">
+      {pick(lang, 'Book Fair & Student Exhibition', 'पुस्तक मेला एवं छात्र प्रदर्शनी')}
+    </h1>
+    <p class="text-ink-muted mb-8 max-w-3xl">
+      {pick(
+        lang,
+        'Explore curated Hindi and English children’s books alongside student-created zines, artwork, and young entrepreneur stalls.',
+        'चयनित हिंदी व अंग्रेजी बाल साहित्य पुस्तकों के साथ छात्रों द्वारा रचित ज़ीन, कला और नन्हे उद्यमी स्टॉल का अवलोकन करें।'
+      )}
+    </p>
+
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+      <div class="bg-white border border-border-warm rounded-xl p-6">
+        <span class="inline-block px-2.5 py-1 rounded text-xs font-bold mb-3" style="background:#F3E8FF;color:#6B21A8;">
+          Z6 • पुस्तक नगरी
+        </span>
+        <h2 class="text-xl font-bold text-ink mb-2">{z6?.subtitle_en ?? 'Book Fair & Publishers Pavilion'}</h2>
+        <p class="text-sm text-ink-muted leading-relaxed">
+          {z6 ? pick(lang, z6.description_en, z6.description_hi) : ''}
+        </p>
+      </div>
+
+      <div class="bg-white border border-border-warm rounded-xl p-6">
+        <span class="inline-block px-2.5 py-1 rounded text-xs font-bold mb-3" style="background:#CCFBF1;color:#115E59;">
+          Z8 • नन्हे उद्यमी बाजार
+        </span>
+        <h2 class="text-xl font-bold text-ink mb-2">{z8?.subtitle_en ?? 'Young Entrepreneurs Bazaar'}</h2>
+        <p class="text-sm text-ink-muted leading-relaxed">
+          {z8 ? pick(lang, z8.description_en, z8.description_hi) : ''}
+        </p>
+      </div>
+    </div>
+  </section>
+</BaseLayout>

@@ -1,0 +1,44 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { resolveLang, pick, t } from '../lib/i18n';
+import { getDB, getFestivalSettings, getSpeakers } from '../lib/festivalData';
+
+const lang = resolveLang(Astro.url, Astro.cookies);
+const tr = t(lang);
+const db = getDB(Astro.locals);
+const [settings, speakers] = await Promise.all([getFestivalSettings(db), getSpeakers(db)]);
+---
+
+<BaseLayout lang={lang} settings={settings} title={tr.nav.speakers}>
+  <section class="max-w-7xl mx-auto px-4 py-12">
+    <div class="flex flex-wrap items-center gap-3 mb-3">
+      <h1 class="text-3xl sm:text-4xl font-bold text-royal">{tr.sections.featuredSpeakersTitle}</h1>
+      <span class="px-2.5 py-1 rounded bg-gold-soft text-ink text-xs font-bold border border-gold/30">{tr.badges.demoData}</span>
+    </div>
+    <p class="text-ink-muted mb-8 max-w-3xl">
+      {pick(
+        lang,
+        'Sample speaker profiles seeded as DEMO DATA for Phase 1 review. Final confirmed author lineup will be published via EmDash CMS.',
+        'चरण 1 समीक्षा के लिए DEMO DATA के रूप में वक्ताओं की प्रारंभिक सूची। अंतिम वक्ता सूची EmDash CMS से प्रकाशित होगी।'
+      )}
+    </p>
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+      {speakers.map((sp) => (
+        <article class="bg-white border border-border-warm rounded-xl p-6">
+          <div class="flex items-center justify-between mb-4">
+            <div class="w-12 h-12 rounded-full bg-royal text-white font-bold flex items-center justify-center text-lg">
+              {sp.name_en.slice(0, 2).toUpperCase()}
+            </div>
+            {sp.is_demo === 1 && (
+              <span class="px-2 py-0.5 rounded bg-gold-soft text-ink text-[10px] font-bold">{tr.badges.demoData}</span>
+            )}
+          </div>
+          <h2 class="font-bold text-ink text-xl">{pick(lang, sp.name_en, sp.name_hi)}</h2>
+          <p class="text-xs font-semibold text-gold mt-1 mb-3">{pick(lang, sp.role_en, sp.role_hi)}</p>
+          <p class="text-sm text-ink-muted leading-relaxed">{pick(lang, sp.bio_en, sp.bio_hi)}</p>
+        </article>
+      ))}
+    </div>
+  </section>
+</BaseLayout>

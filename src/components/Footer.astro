@@ -1,0 +1,67 @@
+---
+import { pick, t, type Lang } from '../lib/i18n';
+import type { FestivalSettings } from '../lib/festivalData';
+
+interface Props {
+  lang: Lang;
+  settings: FestivalSettings;
+}
+
+const { lang, settings } = Astro.props;
+const tr = t(lang);
+---
+
+<footer class="bg-tint border-t-2 border-ink py-12 px-4 sm:px-6">
+  <div class="max-w-7xl mx-auto grid grid-cols-1 md:grid-cols-12 gap-8 items-start">
+    <div class="md:col-span-5 flex flex-col gap-3">
+      <div class="flex items-center gap-3">
+        <img src="/images/clf-logo.jpg" alt="CLF 2026 Event Logo" class="w-11 h-11 rounded-md bg-white border-2 border-ink object-contain p-0.5 shrink-0" />
+        <img src="/images/res-logo.jpg" alt="RES Organizing School Logo" class="h-11 w-auto rounded-md bg-white border-2 border-ink object-contain px-1.5 py-0.5 shrink-0" />
+        <span class="font-bold text-xl text-ink">{tr.brandShort} {settings.festival_year}</span>
+      </div>
+      <p class="text-sm text-ink-muted max-w-sm leading-relaxed">
+        {pick(lang, 'Organized by', 'आयोजक')}{' '}
+        <strong class="text-ink">{settings.venue_name_en}</strong>, {settings.venue_address_en} •{' '}
+        {pick(lang, settings.dates_display_en, settings.dates_display_hi)}.
+      </p>
+      <p class="text-xs text-ink-muted">{tr.footer.properNameNote}</p>
+    </div>
+
+    <div class="md:col-span-4 flex flex-col gap-2">
+      <h3 class="text-sm font-bold text-ink">{tr.footer.quickLinks}</h3>
+      <div class="grid grid-cols-2 gap-2 text-sm text-ink-muted">
+        <a href="/about" class="hover:text-royal">{tr.nav.about}</a>
+        <a href="/programme" class="hover:text-royal">{tr.nav.programme}</a>
+        <a href="/zones" class="hover:text-royal">{tr.nav.zones}</a>
+        <a href="/workshops" class="hover:text-royal">{tr.nav.workshops}</a>
+        <a href="/speakers" class="hover:text-royal">{tr.nav.speakers}</a>
+        <a href="/schools" class="hover:text-royal">{tr.nav.schools}</a>
+        <a href="/register/school" class="hover:text-royal">{tr.nav.register}</a>
+        <a href="/registration-status" class="hover:text-royal">{tr.nav.status}</a>
+        <a href="/login" class="hover:text-royal font-bold text-royal">{pick(lang, 'School / Staff Login', 'विद्यालय / स्टाफ लॉगिन')}</a>
+      </div>
+    </div>
+
+    <div class="md:col-span-3 flex flex-col gap-2">
+      <h3 class="text-sm font-bold text-ink">{tr.footer.hostTitle}</h3>
+      <p class="text-sm text-ink-muted">{settings.venue_address_en}</p>
+      <p class="text-sm text-ink-muted">{settings.contact_email}</p>
+      <p class="text-sm text-ink-muted">{settings.contact_phone}</p>
+    </div>
+  </div>
+
+  <div class="max-w-7xl mx-auto mt-8 pt-5 border-t border-border-warm flex flex-col sm:flex-row items-center justify-between gap-2 text-xs font-bold text-ink-muted">
+    <p>© {settings.festival_year} {settings.venue_name_en}</p>
+    <p class="text-ink">
+      {lang === 'hi' ? (
+        <>
+          <a href="https://www.tectrom.com" target="_blank" rel="noopener noreferrer" class="text-royal underline underline-offset-2 hover:text-ink">Tectrom</a> द्वारा निर्मित
+        </>
+      ) : (
+        <>
+          Made by <a href="https://www.tectrom.com" target="_blank" rel="noopener noreferrer" class="text-royal underline underline-offset-2 hover:text-ink">Tectrom</a>
+        </>
+      )}
+    </p>
+  </div>
+</footer>

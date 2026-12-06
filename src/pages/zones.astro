@@ -1,0 +1,32 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import ZoneBadge from '../components/ZoneBadge.astro';
+import { resolveLang, pick, t } from '../lib/i18n';
+import { getDB, getFestivalSettings, getZones } from '../lib/festivalData';
+
+const lang = resolveLang(Astro.url, Astro.cookies);
+const tr = t(lang);
+const db = getDB(Astro.locals);
+const [settings, zones] = await Promise.all([getFestivalSettings(db), getZones(db)]);
+---
+
+<BaseLayout lang={lang} settings={settings} title={tr.nav.zones}>
+  <section class="max-w-7xl mx-auto px-4 py-12">
+    <h1 class="text-3xl sm:text-4xl font-bold text-royal mb-3">{tr.sections.zonesTitle}</h1>
+    <p class="text-ink-muted text-base sm:text-lg mb-8 max-w-3xl">{tr.sections.zonesSubtitle}</p>
+
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+      {zones.map((z) => (
+        <article id={z.zone_code.toLowerCase()} class="bg-white border border-border-warm rounded-xl p-6">
+          <div class="flex items-center justify-between gap-3 mb-3">
+            <ZoneBadge zone={z} />
+            <span class="text-xs font-mono text-ink-muted">{z.zone_code}</span>
+          </div>
+          <h2 class="text-xl font-bold text-ink mb-1">{z.name_hi}</h2>
+          <p class="text-sm font-semibold text-royal mb-3">{z.subtitle_en}</p>
+          <p class="text-sm text-ink-muted leading-relaxed">{pick(lang, z.description_en, z.description_hi)}</p>
+        </article>
+      ))}
+    </div>
+  </section>
+</BaseLayout>

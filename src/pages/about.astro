@@ -1,0 +1,51 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { resolveLang, pick, t } from '../lib/i18n';
+import { getDB, getFestivalSettings } from '../lib/festivalData';
+
+const lang = resolveLang(Astro.url, Astro.cookies);
+const tr = t(lang);
+const db = getDB(Astro.locals);
+const settings = await getFestivalSettings(db);
+---
+
+<BaseLayout lang={lang} settings={settings} title={tr.nav.about}>
+  <section class="max-w-4xl mx-auto px-4 py-12">
+    <p class="text-xs font-bold uppercase tracking-wider text-gold mb-2">{tr.hero.eyebrow}</p>
+    <h1 class="text-3xl sm:text-4xl font-bold text-royal mb-6">
+      {pick(lang, 'About RES CLF 2026 & Host Institution', 'आरईएस सीएलएफ 2026 एवं आयोजक विद्यालय का परिचय')}
+    </h1>
+
+    <div class="bg-white border border-border-warm rounded-xl p-6 sm:p-8 space-y-5 text-base text-ink leading-relaxed">
+      <p>
+        {pick(
+          lang,
+          `The RES Inter-School Children's Literature Festival (${settings.festival_year}) is a three-day literary gathering hosted by ${settings.venue_name_en}, ${settings.venue_address_en}, from ${settings.dates_display_en}.`,
+          `आरईएस अंतर-विद्यालयी बाल साहित्य महोत्सव (${settings.festival_year}) ${settings.venue_name_hi}, ${settings.venue_address_hi} द्वारा ${settings.dates_display_hi} को आयोजित तीन दिवसीय साहित्यिक उत्सव है।`
+        )}
+      </p>
+      <p>
+        {pick(
+          lang,
+          'Designed for students in Classes VI to XII, the festival brings together bilingual storytelling, poetry, debates, hands-on creative workshops, a curated book fair, and student-led literary entrepreneurship.',
+          'कक्षा VI से XII के विद्यार्थियों के लिए निर्मित यह महोत्सव द्विभाषी कथा वाचन, कविता, संवाद, सृजनात्मक कार्यशालाओं, पुस्तक मेले और छात्र-नेतृत्व वाले साहित्यिक उद्यम को एक मंच पर लाता है।'
+        )}
+      </p>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-4 border-t border-border-warm">
+        <div class="p-4 rounded-lg bg-cream border border-border-warm">
+          <h2 class="font-bold text-royal text-base mb-1">{pick(lang, 'Proposed Scale Targets', 'प्रस्तावित सहभागिता लक्ष्य')}</h2>
+          <p class="text-sm text-ink-muted">
+            {settings.target_schools} {tr.hero.schoolsTargetUnit} • {settings.target_students} {tr.hero.studentsTargetUnit}
+          </p>
+        </div>
+        <div class="p-4 rounded-lg bg-cream border border-border-warm">
+          <h2 class="font-bold text-royal text-base mb-1">{pick(lang, 'Festival Structure', 'महोत्सव संरचना')}</h2>
+          <p class="text-sm text-ink-muted">
+            {pick(lang, '36 Literary Sessions • 12 Creative Workshops • 8 Zones', '36 साहित्यिक सत्र • 12 कार्यशालाएँ • 8 उत्सव क्षेत्र')}
+          </p>
+        </div>
+      </div>
+    </div>
+  </section>
+</BaseLayout>

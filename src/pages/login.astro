@@ -1,0 +1,200 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { resolveLang, pick } from '../lib/i18n';
+import { getDB, getFestivalSettings } from '../lib/festivalData';
+import { getStaffContext } from '../lib/auth';
+
+const lang = resolveLang(Astro.url, Astro.cookies);
+const db = getDB(Astro.locals);
+const settings = await getFestivalSettings(db);
+
+const existing = await getStaffContext(Astro.request, Astro.url.origin);
+if (existing) {
+  const dest =
+    existing.role === 'school_coordinator'
+      ? '/school-portal'
+      : existing.role === 'checkin_staff'
+        ? '/gate-scanner'
+        : '/dashboard';
+  return Astro.redirect(dest, 302);
+}
+
+const nextUrl = Astro.url.searchParams.get('next') || '';
+const isLocal = Astro.url.hostname === 'localhost' || Astro.url.hostname === '127.0.0.1';
+---
+
+<BaseLayout lang={lang} settings={settings} title={pick(lang, 'School & Staff Login', 'विद्यालय एवं स्टाफ लॉगिन')}>
+  <section class="max-w-md mx-auto px-4 py-12">
+    <div class="bg-white rounded-xl stitch-card p-6 sm:p-8 space-y-5">
+      <div>
+        <span class="inline-block px-3 py-1 rounded-full bg-gold-soft border-2 border-ink text-xs font-bold mb-2">
+          RES CLF {settings.festival_year}
+        </span>
+        <h1 class="text-2xl sm:text-3xl font-bold text-ink">
+          {pick(lang, 'School & Staff Login', 'विद्यालय एवं स्टाफ लॉगिन')}
+        </h1>
+      </div>
+
+      <!-- Mode Switcher: Zero-Friction School Quick Login vs Staff/Admin Login -->
+      <div class="grid grid-cols-2 gap-1.5 p-1 rounded-lg bg-tint border-2 border-ink text-xs font-bold">
+        <button id="mode-school" type="button" class="min-h-[38px] rounded-md bg-royal text-white cursor-pointer">
+          {pick(lang, 'School Portal', 'विद्यालय पोर्टल')}
+        </button>
+        <button id="mode-staff" type="button" class="min-h-[38px] rounded-md text-ink cursor-pointer">
+          {pick(lang, 'Organizer / Gate', 'आयोजक / गेट स्टाफ')}
+        </button>
+      </div>
+
+      <!-- TAB 1: Zero-Friction School Login (No Password Needed) -->
+      <form id="school-quick-form" class="space-y-4">
+        <p class="text-xs text-ink-muted">
+          {pick(
+            lang,
+            'Approved schools: sign in instantly with your School ID and registered Email or Mobile—no password required.',
+            'स्वीकृत विद्यालय: अपने विद्यालय कोड और पंजीकृत ईमेल या मोबाइल से तुरंत लॉगिन करें।'
+          )}
+        </p>
+        <div>
+          <label for="q_school_code" class="block text-xs font-bold text-ink mb-1.5">{pick(lang, 'Approved School ID', 'स्वीकृत विद्यालय आईडी')}</label>
+          <input id="q_school_code" type="text" required placeholder="RESCLF26-SCH-0001" class="w-full min-h-[44px] px-3.5 py-2 rounded-md bg-cream border-2 border-ink text-sm font-mono uppercase" />
+        </div>
+        <div>
+          <label for="q_contact" class="block text-xs font-bold text-ink mb-1.5">{pick(lang, 'Registered Email or Mobile', 'पंजीकृत ईमेल या मोबाइल')}</label>
+          <input id="q_contact" type="text" required placeholder="coordinator@school.edu.in or 9829000000" class="w-full min-h-[44px] px-3.5 py-2 rounded-md bg-cream border-2 border-ink text-sm" />
+        </div>
+        <div id="quick-error" class="hidden p-3 rounded-md bg-red-100 border-2 border-ink text-xs font-bold text-red-900"></div>
+        <button type="submit" class="w-full min-h-[44px] py-3 rounded-md bg-gold text-ink stitch-btn font-bold text-sm cursor-pointer">
+          {pick(lang, 'Open School Portal →', 'विद्यालय पोर्टल खोलें →')}
+        </button>
+      </form>
+
+      <!-- TAB 2: Organizer / Admin / Gate Staff Login -->
+      <form id="login-form" class="hidden space-y-4" data-next={nextUrl}>
+        <div>
+          <label for="email" class="block text-xs font-bold text-ink mb-1.5">{pick(lang, 'Email Address', 'ईमेल पता')}</label>
+          <input id="email" type="email" required placeholder="admin@school.edu.in" class="w-full min-h-[44px] px-3.5 py-2 rounded-md bg-cream border-2 border-ink text-sm" />
+        </div>
+        <div>
+          <label for="password" class="block text-xs font-bold text-ink mb-1.5">{pick(lang, 'Password', 'पासवर्ड')}</label>
+          <input id="password" type="password" required placeholder="••••••••" class="w-full min-h-[44px] px-3.5 py-2 rounded-md bg-cream border-2 border-ink text-sm" />
+        </div>
+        <div id="login-error" class="hidden p-3 rounded-md bg-red-100 border-2 border-ink text-xs font-bold text-red-900"></div>
+        <button type="submit" class="w-full min-h-[44px] py-3 rounded-md bg-royal text-white stitch-btn font-bold text-sm cursor-pointer">
+          {pick(lang, 'Sign In', 'लॉगिन करें')}
+        </button>
+      </form>
+
+      {isLocal && (
+        <div class="pt-4 border-t-2 border-border-warm space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold text-ink">Local Demo Accounts</span>
+            <span class="px-2 py-0.5 rounded bg-gold-soft border border-ink text-[10px] font-bold">DEMO DATA</span>
+          </div>
+          <div class="grid grid-cols-2 gap-2 text-[11px] font-bold">
+            <button type="button" data-demo-email="superadmin@resclf.demo" class="p-2 rounded bg-cream border-2 border-ink hover:bg-tint text-left cursor-pointer">
+              Super Admin<br/><span class="font-normal text-ink-muted">superadmin@resclf.demo</span>
+            </button>
+            <button type="button" data-demo-email="programme@resclf.demo" class="p-2 rounded bg-cream border-2 border-ink hover:bg-tint text-left cursor-pointer">
+              Programme Admin<br/><span class="font-normal text-ink-muted">programme@resclf.demo</span>
+            </button>
+            <button type="button" data-demo-email="coordinator@resclf.demo" class="p-2 rounded bg-cream border-2 border-ink hover:bg-tint text-left cursor-pointer">
+              School Coordinator<br/><span class="font-normal text-ink-muted">coordinator@resclf.demo</span>
+            </button>
+            <button type="button" data-demo-email="gate@resclf.demo" class="p-2 rounded bg-cream border-2 border-ink hover:bg-tint text-left cursor-pointer">
+              Check-in Staff<br/><span class="font-normal text-ink-muted">gate@resclf.demo</span>
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  </section>
+</BaseLayout>
+
+<script is:inline>
+  (function () {
+    var modeSchool = document.getElementById('mode-school');
+    var modeStaff = document.getElementById('mode-staff');
+    var quickForm = document.getElementById('school-quick-form');
+    var staffForm = document.getElementById('login-form');
+
+    function showStaffTab() {
+      staffForm.classList.remove('hidden');
+      quickForm.classList.add('hidden');
+      modeStaff.className = 'min-h-[38px] rounded-md bg-royal text-white cursor-pointer';
+      modeSchool.className = 'min-h-[38px] rounded-md text-ink cursor-pointer';
+    }
+    function showSchoolTab() {
+      quickForm.classList.remove('hidden');
+      staffForm.classList.add('hidden');
+      modeSchool.className = 'min-h-[38px] rounded-md bg-royal text-white cursor-pointer';
+      modeStaff.className = 'min-h-[38px] rounded-md text-ink cursor-pointer';
+    }
+
+    modeSchool.addEventListener('click', showSchoolTab);
+    modeStaff.addEventListener('click', showStaffTab);
+
+    var nextParam = staffForm.getAttribute('data-next') || '';
+    if (nextParam.startsWith('/dashboard') || nextParam.startsWith('/gate-scanner')) {
+      showStaffTab();
+    }
+
+    document.querySelectorAll('[data-demo-email]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        showStaffTab();
+        document.getElementById('email').value = btn.getAttribute('data-demo-email');
+        document.getElementById('password').value = 'DemoPass@2026';
+      });
+    });
+
+    quickForm.addEventListener('submit', async function (e) {
+      e.preventDefault();
+      var errEl = document.getElementById('quick-error');
+      errEl.classList.add('hidden');
+      var res = await fetch('/api/auth/school-quick-login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          school_code: document.getElementById('q_school_code').value,
+          contact: document.getElementById('q_contact').value,
+        }),
+      });
+      var data = await res.json().catch(function () { return {}; });
+      if (!res.ok || !data.ok) {
+        errEl.textContent = data.error || 'Unable to verify school.';
+        errEl.classList.remove('hidden');
+        return;
+      }
+      window.location.href = data.redirect || '/school-portal';
+    });
+
+    var errBox = document.getElementById('login-error');
+    staffForm.addEventListener('submit', async function (e) {
+      e.preventDefault();
+      errBox.classList.add('hidden');
+      var email = document.getElementById('email').value.trim();
+      var password = document.getElementById('password').value;
+
+      var res = await fetch('/api/auth/sign-in/email', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: email, password: password }),
+      });
+      var data = await res.json().catch(function () { return {}; });
+      if (!res.ok) {
+        errBox.textContent = data.message || 'Invalid email or password';
+        errBox.classList.remove('hidden');
+        return;
+      }
+
+      if (nextParam) {
+        window.location.href = nextParam;
+        return;
+      }
+      var meRes = await fetch('/api/ops/me');
+      var me = await meRes.json().catch(function () { return {}; });
+      if (me.role === 'school_coordinator') window.location.href = '/school-portal';
+      else if (me.role === 'checkin_staff') window.location.href = '/gate-scanner';
+      else window.location.href = '/dashboard';
+    });
+  })();
+</script>

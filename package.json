@@ -1,0 +1,36 @@
+{
+  "name": "res-clf-2026-site",
+  "version": "1.0.0",
+  "description": "RES CLF 2026 — RES Inter-School Children's Literature Festival 2026 (Bikaner) on Astro 7.4 + Tailwind CSS v4 + EmDash CMS + Cloudflare Workers",
+  "type": "module",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "check": "astro check",
+    "astro": "astro",
+    "db:migrate:local": "wrangler d1 migrations apply res-clf-2026-db --local",
+    "db:seed:local": "wrangler d1 execute res-clf-2026-db --local --file=migrations/0002_seed.sql"
+  },
+  "dependencies": {
+    "@astrojs/check": "^0.9.8",
+    "@astrojs/cloudflare": "^14.4.9",
+    "@astrojs/react": "^7.1.9",
+    "@emdash-cms/cloudflare": "^1.6.0",
+    "@tailwindcss/vite": "^4.1.11",
+    "@types/qrcode": "^1.5.6",
+    "astro": "^7.4.13",
+    "better-auth": "^1.7.29",
+    "emdash": "^1.6.0",
+    "html5-qrcode": "^2.3.8",
+    "kysely": "^0.29.9",
+    "kysely-d1": "^0.4.0",
+    "qrcode": "^1.5.4",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tailwindcss": "^4.1.11",
+    "typescript": "^5.9.3",
+    "wrangler": "^4.168.0",
+    "xlsx": "^0.18.5"
+  }
+}

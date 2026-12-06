@@ -1,0 +1,388 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { resolveLang, pick } from '../../lib/i18n';
+import { getDB, getFestivalSettings, getWorkshops } from '../../lib/festivalData';
+
+const lang = resolveLang(Astro.url, Astro.cookies);
+const db = getDB(Astro.locals);
+const [settings, workshops] = await Promise.all([getFestivalSettings(db), getWorkshops(db)]);
+
+const workshopsPayload = workshops.map((w) => ({
+  code: w.workshop_code,
+  title: pick(lang, w.title_en, w.title_hi),
+  day: w.day_number,
+  time: w.time_slot,
+  zone: w.zone_code,
+  eligible: w.eligible_group,
+  remaining: w.remaining_seats,
+  cap: w.capacity_cap,
+}));
+---
+
+<BaseLayout lang={lang} settings={settings} title={pick(lang, 'Student Registration', 'छात्र पंजीकरण')}>
+  <section class="max-w-3xl mx-auto px-4 sm:px-6 py-10">
+    <!-- 3-Step Stitch Progress Bar -->
+    <div class="rounded-lg bg-[#FCF8EE] border-2 border-ink px-3 py-2.5 shadow-[3px_3px_0px_#1E1B18] mb-6">
+      <div class="flex flex-wrap items-center justify-between gap-2 text-xs font-bold">
+        <span class="px-2.5 py-1 rounded-full bg-[#BEFFDB] text-[#002113] border-2 border-ink">1. {pick(lang, 'School ID', 'विद्यालय आईडी')}</span>
+        <span class="text-ink-muted" aria-hidden="true">→</span>
+        <span class="px-2.5 py-1 rounded-full bg-gold text-ink border-2 border-ink">2. {pick(lang, 'Student Details', 'छात्र विवरण')}</span>
+        <span class="text-ink-muted" aria-hidden="true">→</span>
+        <span class="px-2.5 py-1 rounded-full bg-royal text-white border-2 border-ink">3. {pick(lang, 'Workshop Picks & QR Pass', 'कार्यशाला व QR पास')}</span>
+      </div>
+    </div>
+
+    <div class="flex flex-wrap items-center justify-between gap-3 mb-6">
+      <h1 class="text-3xl sm:text-4xl font-bold text-ink">{pick(lang, 'Student Registration', 'छात्र पंजीकरण')}</h1>
+      <div class="inline-flex rounded-lg border-2 border-ink bg-tint p-0.5 text-xs font-bold">
+        <button id="tab-single" type="button" class="min-h-[38px] px-3 py-1.5 rounded-md bg-royal text-white cursor-pointer">
+          {pick(lang, 'Individual Student', 'एकल छात्र')}
+        </button>
+        <button id="tab-bulk" type="button" class="min-h-[38px] px-3 py-1.5 rounded-md text-ink cursor-pointer">
+          {pick(lang, 'Bulk Excel (.xlsx)', 'Excel (.xlsx) अपलोड')}
+        </button>
+      </div>
+    </div>
+
+    <!-- MODE 1: INDIVIDUAL STUDENT REGISTRATION -->
+    <div id="panel-single" class="space-y-5" data-lang={lang} data-workshops={JSON.stringify(workshopsPayload)}>
+      <!-- Step 1: Verify Approved School ID -->
+      <div class="bg-white rounded-xl stitch-card p-5 space-y-3">
+        <label for="verify-school-code" class="block text-xs font-bold text-ink uppercase">
+          {pick(lang, 'Step 1: Verify Approved School ID', 'चरण 1: स्वीकृत विद्यालय आईडी सत्यापित करें')}
+        </label>
+        <div class="flex flex-col sm:flex-row gap-2.5">
+          <input
+            id="verify-school-code"
+            type="text"
+            placeholder="RESCLF26-SCH-0001"
+            value="RESCLF26-SCH-0001"
+            class="flex-1 min-h-[44px] px-3.5 py-2 rounded-md bg-cream border-2 border-ink text-sm font-mono uppercase"
+          />
+          <button id="verify-school-btn" type="button" class="min-h-[44px] px-5 py-2 rounded-md bg-gold text-ink stitch-btn font-bold text-sm cursor-pointer">
+            {pick(lang, 'Verify School', 'सत्यापित करें')}
+          </button>
+        </div>
+        <div id="verify-school-error" class="hidden p-3 rounded-md bg-red-100 border-2 border-ink text-xs font-bold text-red-900"></div>
+      </div>
+
+      <!-- Verified School Emerald Card -->
+      <div id="verified-school-card" class="hidden rounded-lg bg-[#BEFFDB] border-2 border-ink shadow-[4px_4px_0px_#1E1B18] p-4 flex items-start gap-3">
+        <div class="w-9 h-9 rounded-full bg-success border-2 border-ink flex items-center justify-center shrink-0">
+          <span class="material-symbols-outlined text-ink text-lg" aria-hidden="true">verified</span>
+        </div>
+        <div class="flex-1 min-w-0">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-bold text-[#002113] uppercase">{pick(lang, 'Verified School', 'सत्यापित विद्यालय')}</span>
+            <span class="px-2 py-0.5 rounded-full bg-white border-2 border-ink text-xs font-bold">✓ Approved</span>
+          </div>
+          <p id="verified-school-name" class="font-bold text-ink text-base mt-0.5"></p>
+          <p id="verified-school-code-label" class="font-mono text-xs font-bold text-[#002113]"></p>
+        </div>
+      </div>
+
+      <!-- Step 2 & 3: Student Form + Ranked Workshop Preferences -->
+      <form id="student-reg-form" class="hidden bg-white rounded-xl stitch-card p-6 space-y-5">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label for="st_name" class="block text-xs font-bold text-ink mb-1.5">{pick(lang, 'Student Full Name (Proper Name)', 'छात्र का पूरा नाम')} *</label>
+            <input id="st_name" type="text" required class="w-full min-h-[44px] px-3.5 py-2 rounded-md bg-cream border-2 border-ink text-sm" />
+          </div>
+          <div>
+            <label for="st_grade" class="block text-xs font-bold text-ink mb-1.5">{pick(lang, 'Class (6 to 12)', 'कक्षा (6 से 12)')} *</label>
+            <select id="st_grade" class="w-full min-h-[44px] px-3.5 py-2 rounded-md bg-cream border-2 border-ink text-sm font-bold">
+              <option value="6">Class 6 (VI) — VI–VIII</option>
+              <option value="7">Class 7 (VII) — VI–VIII</option>
+              <option value="8" selected>Class 8 (VIII) — VI–VIII</option>
+              <option value="9">Class 9 (IX) — IX–X</option>
+              <option value="10">Class 10 (X) — IX–X</option>
+              <option value="11">Class 11 (XI) — XI–XII</option>
+              <option value="12">Class 12 (XII) — XI–XII</option>
+            </select>
+          </div>
+          <div>
+            <label for="st_parent" class="block text-xs font-bold text-ink mb-1.5">{pick(lang, 'Parent / Guardian Name', 'अभिभावक का नाम')}</label>
+            <input id="st_parent" type="text" class="w-full min-h-[44px] px-3.5 py-2 rounded-md bg-cream border-2 border-ink text-sm" />
+          </div>
+          <div>
+            <label for="st_phone" class="block text-xs font-bold text-ink mb-1.5">{pick(lang, 'Guardian Phone', 'अभिभावक फ़ोन')} *</label>
+            <input id="st_phone" type="tel" required placeholder="9829000000" class="w-full min-h-[44px] px-3.5 py-2 rounded-md bg-cream border-2 border-ink text-sm" />
+          </div>
+          <div>
+            <label for="st_section" class="block text-xs font-bold text-ink mb-1.5">{pick(lang, 'Section (Optional)', 'सेक्शन (वैकल्पिक)')}</label>
+            <input id="st_section" type="text" placeholder="e.g., A" class="w-full min-h-[44px] px-3.5 py-2 rounded-md bg-cream border-2 border-ink text-sm" />
+          </div>
+          <div>
+            <label for="st_age" class="block text-xs font-bold text-ink mb-1.5">{pick(lang, 'Age (Years)', 'आयु (वर्ष)')}</label>
+            <input id="st_age" type="number" min="10" max="19" placeholder="e.g., 13" class="w-full min-h-[44px] px-3.5 py-2 rounded-md bg-cream border-2 border-ink text-sm" />
+          </div>
+        </div>
+
+        <!-- Ranked Workshop Preferences -->
+        <div class="space-y-3 pt-2 border-t-2 border-border-warm">
+          <div class="flex items-center justify-between">
+            <h2 class="font-bold text-base text-ink">{pick(lang, 'Ranked Workshop Preferences (1st, 2nd, 3rd)', 'कार्यशाला प्राथमिकताएँ (प्रथम, द्वितीय, तृतीय)')}</h2>
+            <span id="band-badge" class="px-2.5 py-0.5 rounded-full bg-[#DCE1FF] text-[#001551] border-2 border-ink text-xs font-bold">VI-VIII</span>
+          </div>
+
+          <div class="grid grid-cols-1 gap-3">
+            <div class="p-3.5 rounded-lg bg-gold-soft border-2 border-ink">
+              <label for="pref_1" class="block text-xs font-bold mb-1.5">{pick(lang, '1st Choice', 'प्रथम प्राथमिकता')}</label>
+              <select id="pref_1" class="w-full min-h-[44px] px-3 py-2 rounded-md bg-white border-2 border-ink text-sm"></select>
+            </div>
+            <div class="p-3.5 rounded-lg bg-[#DCE1FF] border-2 border-ink">
+              <label for="pref_2" class="block text-xs font-bold mb-1.5">{pick(lang, '2nd Choice', 'द्वितीय प्राथमिकता')}</label>
+              <select id="pref_2" class="w-full min-h-[44px] px-3 py-2 rounded-md bg-white border-2 border-ink text-sm"></select>
+            </div>
+            <div class="p-3.5 rounded-lg bg-white border-2 border-ink">
+              <label for="pref_3" class="block text-xs font-bold mb-1.5">{pick(lang, '3rd Choice', 'तृतीय प्राथमिकता')}</label>
+              <select id="pref_3" class="w-full min-h-[44px] px-3 py-2 rounded-md bg-cream border-2 border-ink text-sm"></select>
+            </div>
+          </div>
+        </div>
+
+        <!-- Mandatory Consents -->
+        <div class="space-y-2.5 text-xs font-semibold text-ink pt-2">
+          <label class="flex items-start gap-2.5 cursor-pointer">
+            <input id="parent_consent" type="checkbox" required class="mt-0.5 w-4 h-4 accent-royal" />
+            <span>{pick(lang, 'Parent / Guardian consents to student participation in RES CLF 2026.', 'अभिभावक विद्यार्थी की आरईएस सीएलएफ 2026 में सहभागिता के लिए सहमत हैं।')}</span>
+          </label>
+          <label class="flex items-start gap-2.5 cursor-pointer">
+            <input id="photo_video_consent" type="checkbox" required class="mt-0.5 w-4 h-4 accent-royal" />
+            <span>{pick(lang, 'Parent / Guardian consents to official festival photography & documentation.', 'अभिभावक महोत्सव के आधिकारिक छायांकन व दस्तावेज़ीकरण के लिए सहमत हैं।')}</span>
+          </label>
+        </div>
+
+        <div id="student-error" class="hidden p-3.5 rounded-lg bg-red-100 border-2 border-ink text-xs font-bold text-red-900"></div>
+
+        <button type="submit" id="student-submit-btn" class="w-full min-h-[48px] py-3.5 px-5 rounded-md bg-royal text-white stitch-btn font-bold text-sm cursor-pointer">
+          {pick(lang, 'Confirm & Issue Reader Pass', 'पुष्टि करें और QR पास जारी करें')}
+        </button>
+      </form>
+
+      <!-- Student Registration Confirmation -->
+      <div id="student-success" class="hidden bg-[#BEFFDB] border-2 border-ink rounded-xl shadow-[4px_4px_0px_#1E1B18] p-6 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span class="px-3 py-1 rounded-full bg-white border-2 border-ink text-xs font-bold">✓ {pick(lang, 'Reader Pass Issued', 'QR प्रवेश पास जारी')}</span>
+          <span id="issued-stu-code" class="font-mono text-base font-extrabold text-royal"></span>
+        </div>
+        <h2 id="issued-stu-name" class="text-xl font-bold text-ink"></h2>
+        <p id="issued-stu-workshop" class="text-sm font-bold text-[#002113]"></p>
+        <a id="issued-pass-link" href="/registration-status" class="min-h-[44px] inline-flex items-center px-5 py-2.5 rounded-md bg-royal text-white stitch-btn text-sm font-bold">
+          {pick(lang, 'Open & Print Digital QR Pass', 'डिजिटल QR पास खोलें / प्रिंट करें')} →
+        </a>
+      </div>
+    </div>
+
+    <!-- MODE 2: BULK EXCEL (.xlsx) UPLOAD -->
+    <div id="panel-bulk" class="hidden space-y-5">
+      <div class="bg-white rounded-xl stitch-card p-6 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="text-xl font-bold text-ink">{pick(lang, 'Bulk Student Upload (Excel .xlsx)', 'सामूहिक छात्र पंजीकरण (Excel .xlsx)')}</h2>
+            <p class="text-xs text-ink-muted mt-0.5">{pick(lang, 'For approved schools registering multiple students at once.', 'स्वीकृत विद्यालयों द्वारा एक साथ अनेक छात्रों के पंजीकरण हेतु।')}</p>
+          </div>
+          <a href="/api/register/template" class="min-h-[44px] inline-flex items-center px-4 py-2 rounded-md bg-gold text-ink stitch-btn text-xs font-bold">
+            {pick(lang, 'Download Excel Template (.xlsx)', 'Excel टेम्पलेट (.xlsx) डाउनलोड करें')}
+          </a>
+        </div>
+
+        <form id="bulk-form" class="space-y-4 pt-2 border-t-2 border-border-warm">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label for="bulk_school_code" class="block text-xs font-bold mb-1.5">{pick(lang, 'Approved School ID', 'स्वीकृत विद्यालय आईडी')} *</label>
+              <input id="bulk_school_code" type="text" required placeholder="RESCLF26-SCH-0001" class="w-full min-h-[44px] px-3 py-2 rounded-md bg-cream border-2 border-ink text-sm font-mono uppercase" />
+            </div>
+            <div>
+              <label for="bulk_contact" class="block text-xs font-bold mb-1.5">{pick(lang, 'Registered Coordinator Phone or Email', 'पंजीकृत समन्वयक फ़ोन या ईमेल')} *</label>
+              <input id="bulk_contact" type="text" required class="w-full min-h-[44px] px-3 py-2 rounded-md bg-cream border-2 border-ink text-sm" />
+            </div>
+          </div>
+          <div>
+            <label for="bulk_file" class="block text-xs font-bold mb-1.5">{pick(lang, 'Upload Filled .xlsx File', 'भरी हुई .xlsx फ़ाइल चुनें')} *</label>
+            <input id="bulk_file" type="file" accept=".xlsx,.xls" required class="w-full p-2 rounded-md bg-cream border-2 border-ink text-xs" />
+          </div>
+          <div id="bulk-error" class="hidden p-3 rounded-md bg-red-100 border-2 border-ink text-xs font-bold text-red-900"></div>
+          <div class="flex flex-wrap gap-3">
+            <button id="bulk-preview-btn" type="submit" class="min-h-[44px] px-5 py-2.5 rounded-md bg-royal text-white stitch-btn text-sm font-bold cursor-pointer">
+              {pick(lang, 'Validate & Preview Rows', 'पंक्तियाँ जाँचें व पूर्वावलोकन करें')}
+            </button>
+            <button id="bulk-commit-btn" type="button" class="hidden min-h-[44px] px-5 py-2.5 rounded-md bg-success text-ink stitch-btn text-sm font-bold cursor-pointer">
+              {pick(lang, 'Commit Valid Rows', 'वैध छात्रों को पंजीकृत करें')}
+            </button>
+          </div>
+        </form>
+
+        <div id="bulk-preview-table" class="hidden overflow-x-auto pt-3"></div>
+        <div id="bulk-commit-result" class="hidden p-4 rounded-lg bg-[#BEFFDB] border-2 border-ink text-xs font-bold text-ink space-y-2"></div>
+      </div>
+    </div>
+  </section>
+</BaseLayout>
+
+<script is:inline>
+  (function () {
+    var tabSingle = document.getElementById('tab-single');
+    var tabBulk = document.getElementById('tab-bulk');
+    var panelSingle = document.getElementById('panel-single');
+    var panelBulk = document.getElementById('panel-bulk');
+    var lang = panelSingle.getAttribute('data-lang') || 'en';
+    var allWorkshops = JSON.parse(panelSingle.getAttribute('data-workshops') || '[]');
+    var verifiedCode = '';
+
+    tabSingle.addEventListener('click', function () {
+      panelSingle.classList.remove('hidden');
+      panelBulk.classList.add('hidden');
+      tabSingle.className = 'min-h-[38px] px-3 py-1.5 rounded-md bg-royal text-white cursor-pointer';
+      tabBulk.className = 'min-h-[38px] px-3 py-1.5 rounded-md text-ink cursor-pointer';
+    });
+    tabBulk.addEventListener('click', function () {
+      panelBulk.classList.remove('hidden');
+      panelSingle.classList.add('hidden');
+      tabBulk.className = 'min-h-[38px] px-3 py-1.5 rounded-md bg-royal text-white cursor-pointer';
+      tabSingle.className = 'min-h-[38px] px-3 py-1.5 rounded-md text-ink cursor-pointer';
+    });
+
+    function getBracket(gradeNum) {
+      if (gradeNum <= 8) return 'VI-VIII';
+      if (gradeNum <= 10) return 'IX-X';
+      return 'XI-XII';
+    }
+
+    function isEligible(group, bracket) {
+      if (group === 'All' || group === bracket) return true;
+      if (group === 'VI-X' && (bracket === 'VI-VIII' || bracket === 'IX-X')) return true;
+      if (group === 'IX-XII' && (bracket === 'IX-X' || bracket === 'XI-XII')) return true;
+      return false;
+    }
+
+    function refreshWorkshops() {
+      var grade = Number(document.getElementById('st_grade').value || 8);
+      var bracket = getBracket(grade);
+      document.getElementById('band-badge').textContent = bracket;
+      var eligible = allWorkshops.filter(function (w) { return isEligible(w.eligible, bracket); });
+      ['pref_1', 'pref_2', 'pref_3'].forEach(function (id, idx) {
+        var sel = document.getElementById(id);
+        sel.innerHTML = '';
+        eligible.forEach(function (w, wIdx) {
+          var opt = document.createElement('option');
+          opt.value = w.code;
+          opt.textContent = w.code + ' — ' + w.title + ' (Day ' + w.day + ', ' + w.remaining + '/' + w.cap + ' seats left)';
+          if (wIdx === idx) opt.selected = true;
+          sel.appendChild(opt);
+        });
+      });
+    }
+
+    document.getElementById('st_grade').addEventListener('change', refreshWorkshops);
+    refreshWorkshops();
+
+    document.getElementById('verify-school-btn').addEventListener('click', async function () {
+      var code = document.getElementById('verify-school-code').value.trim().toUpperCase();
+      var errEl = document.getElementById('verify-school-error');
+      errEl.classList.add('hidden');
+      var res = await fetch('/api/schools/verify?code=' + encodeURIComponent(code));
+      var data = await res.json();
+      if (!res.ok || !data.ok) {
+        errEl.textContent = lang === 'hi' ? (data.error_hi || data.error_en) : data.error_en;
+        errEl.classList.remove('hidden');
+        document.getElementById('verified-school-card').classList.add('hidden');
+        document.getElementById('student-reg-form').classList.add('hidden');
+        return;
+      }
+      verifiedCode = data.school_code;
+      document.getElementById('verified-school-name').textContent = data.school_name + ', ' + data.city;
+      document.getElementById('verified-school-code-label').textContent = data.school_code;
+      document.getElementById('verified-school-card').classList.remove('hidden');
+      document.getElementById('student-reg-form').classList.remove('hidden');
+    });
+
+    document.getElementById('student-reg-form').addEventListener('submit', async function (e) {
+      e.preventDefault();
+      var errEl = document.getElementById('student-error');
+      errEl.classList.add('hidden');
+
+      var payload = {
+        school_code: verifiedCode,
+        student_name: document.getElementById('st_name').value,
+        class_grade: document.getElementById('st_grade').value,
+        class_section: document.getElementById('st_section').value,
+        student_age: document.getElementById('st_age').value ? Number(document.getElementById('st_age').value) : null,
+        parent_name: document.getElementById('st_parent').value,
+        guardian_phone: document.getElementById('st_phone').value,
+        pref_1: document.getElementById('pref_1').value,
+        pref_2: document.getElementById('pref_2').value,
+        pref_3: document.getElementById('pref_3').value,
+        parent_consent: document.getElementById('parent_consent').checked,
+        photo_video_consent: document.getElementById('photo_video_consent').checked,
+      };
+
+      var res = await fetch('/api/register/student', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      var data = await res.json();
+      if (!res.ok || !data.ok) {
+        errEl.textContent = lang === 'hi' ? (data.error_hi || data.error_en) : data.error_en;
+        errEl.classList.remove('hidden');
+        return;
+      }
+      document.getElementById('issued-stu-code').textContent = data.student_code;
+      document.getElementById('issued-stu-name').textContent = data.student_name + ' (' + data.class_grade + ')';
+      document.getElementById('issued-stu-workshop').textContent = data.allocated_workshop_slug
+        ? 'Allocated Workshop: ' + data.allocated_workshop_slug
+        : 'All 3 preferred workshops full — registered for all 36 sessions & 8 zones.';
+      document.getElementById('issued-pass-link').href = data.pass_url;
+      document.getElementById('student-reg-form').classList.add('hidden');
+      document.getElementById('student-success').classList.remove('hidden');
+    });
+
+    // Bulk Excel flow
+    async function runBulk(mode) {
+      var errEl = document.getElementById('bulk-error');
+      errEl.classList.add('hidden');
+      var fileInput = document.getElementById('bulk_file');
+      if (!fileInput.files || !fileInput.files[0]) return;
+      var fd = new FormData();
+      fd.append('school_code', document.getElementById('bulk_school_code').value);
+      fd.append('coordinator_contact', document.getElementById('bulk_contact').value);
+      fd.append('mode', mode);
+      fd.append('file', fileInput.files[0]);
+
+      var res = await fetch('/api/register/students-bulk', { method: 'POST', body: fd });
+      var data = await res.json();
+      if (!res.ok || !data.ok) {
+        errEl.textContent = lang === 'hi' ? (data.error_hi || data.error_en) : data.error_en;
+        errEl.classList.remove('hidden');
+        return;
+      }
+      if (mode === 'preview') {
+        var tableWrap = document.getElementById('bulk-preview-table');
+        var rowsHtml = data.rows.map(function (r) {
+          return '<tr class="border-b border-border-warm"><td class="p-2">' + r.rowNumber + '</td><td class="p-2 font-bold">' + r.student_name + '</td><td class="p-2">' + r.class_grade + '</td><td class="p-2">' + (r.valid ? '<span class="text-emerald-700 font-bold">Valid</span>' : '<span class="text-red-700 font-bold">' + r.error + '</span>') + '</td></tr>';
+        }).join('');
+        tableWrap.innerHTML = '<p class="text-xs font-bold mb-2">Valid: ' + data.valid_count + ' | Invalid: ' + data.invalid_count + '</p><table class="w-full text-xs border-2 border-ink bg-cream"><thead><tr class="bg-tint border-b-2 border-ink text-left"><th class="p-2">Row</th><th class="p-2">Name</th><th class="p-2">Class</th><th class="p-2">Status</th></tr></thead><tbody>' + rowsHtml + '</tbody></table>';
+        tableWrap.classList.remove('hidden');
+        if (data.valid_count > 0) {
+          document.getElementById('bulk-commit-btn').classList.remove('hidden');
+        }
+      } else {
+        var resBox = document.getElementById('bulk-commit-result');
+        resBox.innerHTML = '<p>Committed ' + data.committed_count + ' students for ' + data.school_name + ':</p>' +
+          data.created.map(function (c) {
+            return '<div>' + c.student_code + ' — ' + c.student_name + ' (' + (c.allocated_workshop_slug || 'Sessions Only') + ') — <a class="underline text-royal" href="' + c.pass_url + '">Open QR Pass</a></div>';
+          }).join('');
+        resBox.classList.remove('hidden');
+      }
+    }
+
+    document.getElementById('bulk-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      runBulk('preview');
+    });
+    document.getElementById('bulk-commit-btn').addEventListener('click', function () {
+      runBulk('commit');
+    });
+  })();
+</script>

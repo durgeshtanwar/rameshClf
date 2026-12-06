@@ -1,0 +1,163 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { resolveLang } from '../lib/i18n';
+import { getDB, getFestivalSettings, getWorkshops } from '../lib/festivalData';
+import { getStaffContext } from '../lib/auth';
+
+const lang = resolveLang(Astro.url, Astro.cookies);
+const db = getDB(Astro.locals);
+const settings = await getFestivalSettings(db);
+const staff = await getStaffContext(Astro.request, Astro.url.origin);
+
+if (!staff || !['checkin_staff', 'programme_admin', 'super_admin'].includes(staff.role)) {
+  return Astro.redirect('/login?next=/gate-scanner', 302);
+}
+
+const workshops = await getWorkshops(db);
+---
+
+<BaseLayout lang={lang} settings={settings} title="Gate & Workshop QR Scanner">
+  <section class="max-w-md mx-auto px-4 py-6 space-y-5">
+    <div class="flex items-center justify-between gap-2 pb-3 border-b-2 border-ink">
+      <div>
+        <span class="px-2.5 py-0.5 rounded-full bg-gold-soft border border-ink text-[11px] font-bold uppercase">
+          {staff.role.replace('_', ' ')}
+        </span>
+        <h1 class="text-2xl font-bold text-ink mt-1">Gate QR Check-In</h1>
+      </div>
+      <button id="scan-logout-btn" type="button" class="min-h-[40px] px-3 py-1.5 rounded-md bg-ink text-white text-xs font-bold cursor-pointer">
+        Sign Out
+      </button>
+    </div>
+
+    <!-- Checkpoint Selector -->
+    <div class="bg-white rounded-xl stitch-card p-4 space-y-3 text-xs font-bold">
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div class="min-w-0">
+          <label for="cp-type" class="block mb-1">Checkpoint</label>
+          <select id="cp-type" class="w-full min-w-0 max-w-full min-h-[42px] px-2.5 py-2 rounded border-2 border-ink bg-cream">
+            <option value="gate|MAIN_GATE">Main Gate</option>
+            {workshops.map((w) => (
+              <option value={`workshop|${w.workshop_code}`}>{w.workshop_code} • {w.title_en.slice(0, 18)}</option>
+            ))}
+          </select>
+        </div>
+        <div class="min-w-0">
+          <label for="cp-day" class="block mb-1">Festival Day</label>
+          <select id="cp-day" class="w-full min-w-0 max-w-full min-h-[42px] px-2.5 py-2 rounded border-2 border-ink bg-cream">
+            <option value="1">Day 1 (25 Dec)</option>
+            <option value="2">Day 2 (26 Dec)</option>
+            <option value="3">Day 3 (27 Dec)</option>
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <!-- Camera QR Scanner Container -->
+    <div class="bg-white rounded-xl stitch-card p-4 space-y-3">
+      <div id="qr-reader" class="w-full rounded-lg overflow-hidden border-2 border-ink bg-cream min-h-[220px]"></div>
+      <button id="start-cam-btn" type="button" class="w-full min-h-[44px] py-2.5 rounded-md bg-gold text-ink stitch-btn text-sm font-bold cursor-pointer">
+        Start Camera Scanner
+      </button>
+    </div>
+
+    <!-- Manual Fallback Input -->
+    <form id="manual-scan-form" class="bg-white rounded-xl stitch-card p-4 space-y-3">
+      <label for="manual-code" class="block text-xs font-bold text-ink">Manual Student ID or QR Token</label>
+      <div class="flex gap-2">
+        <input id="manual-code" type="text" placeholder="RESCLF26-STU-000001" class="flex-1 min-h-[44px] px-3 py-2 rounded-md bg-cream border-2 border-ink text-sm font-mono" />
+        <button type="submit" class="min-h-[44px] px-4 py-2 rounded-md bg-royal text-white stitch-btn text-xs font-bold cursor-pointer">
+          Verify
+        </button>
+      </div>
+    </form>
+
+    <!-- High-Contrast Result Banner (Green / Amber / Red) -->
+    <div id="scan-banner" class="hidden rounded-xl border-2 border-ink shadow-[4px_4px_0px_#1E1B18] p-5 space-y-1.5" role="status">
+      <p id="scan-status-title" class="text-lg font-extrabold"></p>
+      <p id="scan-student-info" class="text-sm font-bold"></p>
+      <p id="scan-extra-info" class="text-xs font-semibold"></p>
+    </div>
+  </section>
+</BaseLayout>
+
+<script>
+  import { Html5Qrcode } from 'html5-qrcode';
+
+  function beep(ok: boolean) {
+    try {
+      const ctx = new AudioContext();
+      const osc = ctx.createOscillator();
+      osc.type = ok ? 'sine' : 'square';
+      osc.frequency.value = ok ? 880 : 220;
+      osc.connect(ctx.destination);
+      osc.start();
+      setTimeout(() => osc.stop(), 140);
+    } catch {}
+  }
+
+  async function submitScan(token: string) {
+    const cpRaw = (document.getElementById('cp-type') as HTMLSelectElement).value;
+    const [cpType, cpCode] = cpRaw.split('|');
+    const day = Number((document.getElementById('cp-day') as HTMLSelectElement).value);
+
+    const res = await fetch('/api/ops/checkin', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token, checkpoint_type: cpType, checkpoint_code: cpCode, day_number: day }),
+    });
+    const data = await res.json();
+
+    const banner = document.getElementById('scan-banner')!;
+    const title = document.getElementById('scan-status-title')!;
+    const info = document.getElementById('scan-student-info')!;
+    const extra = document.getElementById('scan-extra-info')!;
+
+    banner.classList.remove('hidden', 'bg-[#BEFFDB]', 'bg-gold-soft', 'bg-red-100', 'text-[#002113]', 'text-[#2A1700]', 'text-red-900');
+
+    if (data.result === 'valid') {
+      banner.classList.add('bg-[#BEFFDB]', 'text-[#002113]');
+      title.textContent = '✓ VALID ENTRY';
+      info.textContent = `${data.student.student_name} (${data.student.student_code})`;
+      extra.textContent = `${data.student.school_name} • Workshop: ${data.student.allocated_workshop_slug || 'Sessions Only'}`;
+      beep(true);
+    } else if (data.result === 'duplicate') {
+      banner.classList.add('bg-gold-soft', 'text-[#2A1700]');
+      title.textContent = '⚠ ALREADY CHECKED IN';
+      info.textContent = `${data.student.student_name} (${data.student.student_code})`;
+      extra.textContent = `Scanned earlier at ${new Date(data.scanned_at).toLocaleTimeString()}`;
+      beep(false);
+    } else {
+      banner.classList.add('bg-red-100', 'text-red-900');
+      title.textContent = '✕ INVALID PASS / TOKEN';
+      info.textContent = data.message || 'Unrecognized QR token';
+      extra.textContent = 'Please verify with Festival Helpdesk.';
+      beep(false);
+    }
+  }
+
+  document.getElementById('manual-scan-form')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const val = (document.getElementById('manual-code') as HTMLInputElement).value.trim();
+    if (val) submitScan(val);
+  });
+
+  document.getElementById('start-cam-btn')?.addEventListener('click', async () => {
+    try {
+      const scanner = new Html5Qrcode('qr-reader');
+      await scanner.start(
+        { facingMode: 'environment' },
+        { fps: 10, qrbox: { width: 220, height: 220 } },
+        (decodedText) => submitScan(decodedText),
+        () => {}
+      );
+    } catch {
+      alert('Camera unavailable — use Manual Student ID / QR Token input below.');
+    }
+  });
+
+  document.getElementById('scan-logout-btn')?.addEventListener('click', async () => {
+    await fetch('/api/auth/sign-out', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    window.location.href = '/login';
+  });
+</script>

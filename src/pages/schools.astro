@@ -1,0 +1,51 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { resolveLang, pick, t } from '../lib/i18n';
+import { getDB, getFestivalSettings, getPublicSchools } from '../lib/festivalData';
+
+const lang = resolveLang(Astro.url, Astro.cookies);
+const tr = t(lang);
+const db = getDB(Astro.locals);
+const [settings, schools] = await Promise.all([getFestivalSettings(db), getPublicSchools(db)]);
+---
+
+<BaseLayout lang={lang} settings={settings} title={tr.nav.schools}>
+  <section class="max-w-7xl mx-auto px-4 py-12">
+    <div class="flex flex-wrap items-center gap-3 mb-3">
+      <h1 class="text-3xl sm:text-4xl font-bold text-royal">{tr.sections.schoolsTitle}</h1>
+      <span class="px-2.5 py-1 rounded bg-gold-soft text-ink text-xs font-bold border border-gold/30">{tr.badges.demoData}</span>
+    </div>
+    <p class="text-ink-muted mb-8 max-w-3xl">{tr.sections.schoolsSubtitle}</p>
+
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-5 mb-10">
+      {schools.map((sc) => (
+        <article class="bg-white border border-border-warm rounded-xl p-6">
+          <div class="flex items-center justify-between gap-2 mb-2">
+            <span class="text-xs font-mono text-ink-muted">{sc.school_code}</span>
+            {sc.is_demo === 1 && (
+              <span class="px-2 py-0.5 rounded bg-gold-soft text-ink text-[10px] font-bold">{tr.badges.demoData}</span>
+            )}
+          </div>
+          <h2 class="font-bold text-ink text-lg">{sc.school_name}</h2>
+          <p class="text-sm text-ink-muted mt-1">{sc.city} • {sc.total_students} {pick(lang, 'delegates', 'प्रतिनिधि')}</p>
+        </article>
+      ))}
+    </div>
+
+    <div class="bg-tint border border-border-warm rounded-xl p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+      <div>
+        <h3 class="font-bold text-royal text-lg">{pick(lang, 'School Delegation Guidelines', 'विद्यालय सहभागिता दिशानिर्देश')}</h3>
+        <p class="text-sm text-ink-muted mt-1">
+          {pick(
+            lang,
+            `Proposed target: up to ${settings.target_schools} schools and ${settings.target_students} students across Classes VI–XII.`,
+            `प्रस्तावित लक्ष्य: कक्षा VI–XII से ${settings.target_schools} विद्यालय एवं ${settings.target_students} विद्यार्थी।`
+          )}
+        </p>
+      </div>
+      <a href="/register/school" class="px-5 py-2.5 rounded-lg bg-gold text-white font-semibold text-sm shrink-0">
+        {tr.register.schoolTitle}
+      </a>
+    </div>
+  </section>
+</BaseLayout>
