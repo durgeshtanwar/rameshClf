@@ -29,6 +29,10 @@ export interface FestivalSettings {
   day3_theme_hi: string;
   contact_email: string;
   contact_phone: string;
+  upi_id?: string;
+  upi_payee_name?: string;
+  upi_note?: string;
+  upi_amount?: string;
 }
 
 export interface FestivalZone {

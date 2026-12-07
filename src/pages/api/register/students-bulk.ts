@@ -100,6 +100,17 @@ export const POST: APIRoute = async ({ request, locals }) => {
 
   const allWorkshops = await getWorkshops(db);
   const wsMap = new Map(allWorkshops.map((w) => [w.workshop_code, w]));
+  const resolveWorkshopCode = (input: string): string => {
+    const clean = input.trim();
+    if (!clean) return '';
+    const byCode = wsMap.get(clean.toUpperCase());
+    if (byCode) return byCode.workshop_code;
+    const lower = clean.toLowerCase();
+    const byTitle = allWorkshops.find(
+      (w) => w.title_en.toLowerCase() === lower || w.title_hi.toLowerCase() === lower
+    );
+    return byTitle ? byTitle.workshop_code : clean.toUpperCase();
+  };
 
   const parsedRows: ParsedBulkRow[] = rawRows.map((r, idx) => {
     const rowNum = idx + 2;
@@ -107,9 +118,9 @@ export const POST: APIRoute = async ({ request, locals }) => {
     const parentName = String(r.parent_name ?? '').trim();
     const guardianPhone = String(r.guardian_phone ?? '').trim();
     const parsedGrade = parseClassGrade(String(r.class_grade ?? ''));
-    const p1 = String(r.workshop_pref_1 ?? '').trim().toUpperCase();
-    const p2 = String(r.workshop_pref_2 ?? '').trim().toUpperCase();
-    const p3 = String(r.workshop_pref_3 ?? '').trim().toUpperCase();
+    const p1 = resolveWorkshopCode(String(r.workshop_pref_1 ?? ''));
+    const p2 = resolveWorkshopCode(String(r.workshop_pref_2 ?? ''));
+    const p3 = resolveWorkshopCode(String(r.workshop_pref_3 ?? ''));
     const c1 = String(r.parent_consent ?? '').trim().toUpperCase();
     const c2 = String(r.photo_video_consent ?? '').trim().toUpperCase();
 

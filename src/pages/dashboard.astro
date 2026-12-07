@@ -2,7 +2,7 @@
 import { env } from 'cloudflare:workers';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { resolveLang } from '../lib/i18n';
-import { getDB, getFestivalSettings, getSessions, getSpeakers, getWorkshops } from '../lib/festivalData';
+import { getAnnouncements, getDB, getFestivalSettings, getSessions, getSpeakers, getWorkshops } from '../lib/festivalData';
 import { getStaffContext } from '../lib/auth';
 
 const sheetsToken = String((env as Record<string, unknown>).SHEETS_FEED_TOKEN ?? '');
@@ -17,10 +17,11 @@ if (!staff || !['super_admin', 'programme_admin'].includes(staff.role)) {
   return Astro.redirect('/login?next=/dashboard', 302);
 }
 
-const [workshops, speakers, sessions] = await Promise.all([
+const [workshops, speakers, sessions, announcements] = await Promise.all([
   getWorkshops(db),
   getSpeakers(db),
   getSessions(db),
+  getAnnouncements(db),
 ]);
 
 const schoolsRes = db
@@ -233,7 +234,7 @@ const totalCheckins = attRow?.cnt ?? 0;
                     <option value="NONE" selected={!st.allocated_workshop_slug}>None (Sessions Only)</option>
                     {workshops.map((w) => (
                       <option value={w.workshop_code} selected={st.allocated_workshop_slug === w.workshop_code}>
-                        {w.workshop_code} ({w.remaining_seats} left)
+                        {w.title_en} ({w.workshop_code} • {w.remaining_seats} left)
                       </option>
                     ))}
                   </select>
@@ -288,6 +289,22 @@ const totalCheckins = attRow?.cnt ?? 0;
               <input id="cfg_t_stu" type="number" value={settings.target_students} class="w-1/2 px-2 py-2 rounded border-2 border-ink bg-cream" />
             </div>
           </div>
+          <div>
+            <label class="block font-bold mb-1">UPI ID (Shown After School Registration)</label>
+            <input id="cfg_upi_id" type="text" value={settings.upi_id ?? ''} placeholder="e.g. school@upi" class="w-full px-3 py-2 rounded border-2 border-ink bg-cream" />
+          </div>
+          <div>
+            <label class="block font-bold mb-1">UPI Payee Name</label>
+            <input id="cfg_upi_name" type="text" value={settings.upi_payee_name ?? ''} placeholder="Ramesh English Sr. Sec. School" class="w-full px-3 py-2 rounded border-2 border-ink bg-cream" />
+          </div>
+          <div>
+            <label class="block font-bold mb-1">Registration Amount (₹ Rupees)</label>
+            <input id="cfg_upi_amount" type="text" inputmode="decimal" value={settings.upi_amount ?? ''} placeholder="e.g. 500" class="w-full px-3 py-2 rounded border-2 border-ink bg-cream" />
+          </div>
+          <div>
+            <label class="block font-bold mb-1">UPI Payment Instructions / Note</label>
+            <input id="cfg_upi_note" type="text" value={settings.upi_note ?? ''} placeholder="e.g. Mention your School ID in payment remarks" class="w-full px-3 py-2 rounded border-2 border-ink bg-cream" />
+          </div>
         </div>
         <button type="submit" class="px-5 py-2.5 rounded-md bg-royal text-white stitch-btn text-xs font-bold cursor-pointer">
           Save Annual Settings
@@ -328,6 +345,8 @@ const totalCheckins = attRow?.cnt ?? 0;
           <button type="button" data-cms-tab="speakers" class="cms-tab-btn px-3 py-1.5 rounded-md bg-royal text-white cursor-pointer">Speakers ({speakers.length})</button>
           <button type="button" data-cms-tab="sessions" class="cms-tab-btn px-3 py-1.5 rounded-md text-ink cursor-pointer">Sessions ({sessions.length})</button>
           <button type="button" data-cms-tab="workshops" class="cms-tab-btn px-3 py-1.5 rounded-md text-ink cursor-pointer">Workshops ({workshops.length})</button>
+          <button type="button" data-cms-tab="schedule" class="cms-tab-btn px-3 py-1.5 rounded-md text-ink cursor-pointer">Schedule</button>
+          <button type="button" data-cms-tab="announcements" class="cms-tab-btn px-3 py-1.5 rounded-md text-ink cursor-pointer">News ({announcements.length})</button>
         </div>
       </div>
 
@@ -368,6 +387,7 @@ const totalCheckins = attRow?.cnt ?? 0;
       <!-- TAB: SESSIONS -->
       <div id="cms-panel-sessions" class="hidden grid grid-cols-1 lg:grid-cols-12 gap-5">
         <div class="lg:col-span-5 space-y-2 max-h-96 overflow-y-auto pr-1">
+          <button type="button" id="new-session-btn" class="w-full py-2 px-3 rounded-md bg-gold text-ink stitch-btn text-xs font-bold cursor-pointer">+ Add New Session</button>
           {sessions.map((s) => (
             <button
               type="button"
@@ -385,7 +405,8 @@ const totalCheckins = attRow?.cnt ?? 0;
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div><label class="block font-bold mb-1">Title (EN) *</label><input id="ses_title_en" type="text" required value={sessions[0]?.title_en ?? ''} class="w-full px-3 py-2 rounded border-2 border-ink bg-cream" /></div>
             <div><label class="block font-bold mb-1">Title (HI)</label><input id="ses_title_hi" type="text" value={sessions[0]?.title_hi ?? ''} class="w-full px-3 py-2 rounded border-2 border-ink bg-cream" /></div>
-            <div><label class="block font-bold mb-1">Time Slot</label><input id="ses_time" type="text" value={sessions[0]?.time_slot ?? ''} class="w-full px-3 py-2 rounded border-2 border-ink bg-cream" /></div>
+            <div><label class="block font-bold mb-1">Day</label><select id="ses_day" class="w-full px-3 py-2 rounded border-2 border-ink bg-cream"><option value="1">Day 1</option><option value="2">Day 2</option><option value="3">Day 3</option></select></div>
+            <div><label class="block font-bold mb-1">Time Slot</label><input id="ses_time" type="text" value={sessions[0]?.time_slot ?? ''} placeholder="10:00 AM - 11:00 AM" class="w-full px-3 py-2 rounded border-2 border-ink bg-cream" /></div>
             <div><label class="block font-bold mb-1">Venue</label><select id="ses_venue" class="w-full px-3 py-2 rounded border-2 border-ink bg-cream"><option value="V1">V1 • Main Auditorium</option><option value="V2">V2 • Literary Pavilion</option><option value="V3">V3 • Dialogue Hall</option></select></div>
             <div><label class="block font-bold mb-1">Zone</label><select id="ses_zone" class="w-full px-3 py-2 rounded border-2 border-ink bg-cream">{['Z1','Z2','Z3','Z4','Z5','Z6','Z7','Z8'].map((z) => <option value={z}>{z}</option>)}</select></div>
             <div><label class="block font-bold mb-1">Speaker</label><select id="ses_speaker" class="w-full px-3 py-2 rounded border-2 border-ink bg-cream"><option value="">Unassigned</option>{speakers.map((sp) => <option value={sp.id}>{sp.name_en}</option>)}</select></div>
@@ -394,7 +415,10 @@ const totalCheckins = attRow?.cnt ?? 0;
           </div>
           <div><label class="block font-bold mb-1">Description (EN)</label><textarea id="ses_desc_en" rows="2" class="w-full px-3 py-2 rounded border-2 border-ink bg-cream">{sessions[0]?.description_en ?? ''}</textarea></div>
           <div><label class="block font-bold mb-1">Description (HI)</label><textarea id="ses_desc_hi" rows="2" class="w-full px-3 py-2 rounded border-2 border-ink bg-cream">{sessions[0]?.description_hi ?? ''}</textarea></div>
-          <button type="submit" class="px-4 py-2 rounded-md bg-royal text-white stitch-btn font-bold cursor-pointer">Save Session</button>
+          <div class="flex gap-2">
+            <button type="submit" class="px-4 py-2 rounded-md bg-royal text-white stitch-btn font-bold cursor-pointer">Save Session</button>
+            <button type="button" id="del-session-btn" class:list={['px-4 py-2 rounded-md bg-red-100 text-red-900 border-2 border-ink font-bold cursor-pointer', !sessions[0] && 'hidden']}>Delete</button>
+          </div>
           <p id="ses-cms-msg" class="hidden font-bold text-emerald-700"></p>
         </form>
       </div>
@@ -402,6 +426,7 @@ const totalCheckins = attRow?.cnt ?? 0;
       <!-- TAB: WORKSHOPS -->
       <div id="cms-panel-workshops" class="hidden grid grid-cols-1 lg:grid-cols-12 gap-5">
         <div class="lg:col-span-5 space-y-2 max-h-96 overflow-y-auto pr-1">
+          <button type="button" id="new-workshop-btn" class="w-full py-2 px-3 rounded-md bg-gold text-ink stitch-btn text-xs font-bold cursor-pointer">+ Add New Workshop</button>
           {workshops.map((w) => (
             <button
               type="button"
@@ -419,14 +444,123 @@ const totalCheckins = attRow?.cnt ?? 0;
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div><label class="block font-bold mb-1">Title (EN) *</label><input id="ws_title_en" type="text" required value={workshops[0]?.title_en ?? ''} class="w-full px-3 py-2 rounded border-2 border-ink bg-cream" /></div>
             <div><label class="block font-bold mb-1">Title (HI)</label><input id="ws_title_hi" type="text" value={workshops[0]?.title_hi ?? ''} class="w-full px-3 py-2 rounded border-2 border-ink bg-cream" /></div>
-            <div><label class="block font-bold mb-1">Time Slot</label><input id="ws_time" type="text" value={workshops[0]?.time_slot ?? ''} class="w-full px-3 py-2 rounded border-2 border-ink bg-cream" /></div>
+            <div><label class="block font-bold mb-1">Day</label><select id="ws_day" class="w-full px-3 py-2 rounded border-2 border-ink bg-cream"><option value="1">Day 1</option><option value="2">Day 2</option><option value="3">Day 3</option></select></div>
+            <div><label class="block font-bold mb-1">Zone</label><select id="ws_zone" class="w-full px-3 py-2 rounded border-2 border-ink bg-cream">{['Z1','Z2','Z3','Z4','Z5','Z6','Z7','Z8'].map((z) => <option value={z}>{z}</option>)}</select></div>
+            <div><label class="block font-bold mb-1">Time Slot</label><input id="ws_time" type="text" value={workshops[0]?.time_slot ?? ''} placeholder="11:30 AM - 01:00 PM" class="w-full px-3 py-2 rounded border-2 border-ink bg-cream" /></div>
             <div><label class="block font-bold mb-1">Eligible Group</label><input id="ws_group" type="text" value={workshops[0]?.eligible_group ?? 'All'} class="w-full px-3 py-2 rounded border-2 border-ink bg-cream" /></div>
             <div><label class="block font-bold mb-1">Seat Capacity Cap *</label><input id="ws_cap" type="number" min="1" value={workshops[0]?.capacity_cap ?? 30} class="w-full px-3 py-2 rounded border-2 border-ink bg-cream font-bold" /></div>
           </div>
           <div><label class="block font-bold mb-1">Description (EN)</label><textarea id="ws_desc_en" rows="2" class="w-full px-3 py-2 rounded border-2 border-ink bg-cream">{workshops[0]?.description_en ?? ''}</textarea></div>
           <div><label class="block font-bold mb-1">Description (HI)</label><textarea id="ws_desc_hi" rows="2" class="w-full px-3 py-2 rounded border-2 border-ink bg-cream">{workshops[0]?.description_hi ?? ''}</textarea></div>
-          <button type="submit" class="px-4 py-2 rounded-md bg-royal text-white stitch-btn font-bold cursor-pointer">Save Workshop</button>
+          <div class="flex gap-2">
+            <button type="submit" class="px-4 py-2 rounded-md bg-royal text-white stitch-btn font-bold cursor-pointer">Save Workshop</button>
+            <button type="button" id="del-workshop-btn" class:list={['px-4 py-2 rounded-md bg-red-100 text-red-900 border-2 border-ink font-bold cursor-pointer', !workshops[0] && 'hidden']}>Delete</button>
+          </div>
           <p id="ws-cms-msg" class="hidden font-bold text-emerald-700"></p>
+        </form>
+      </div>
+
+      <!-- TAB: SCHEDULE & DAY THEMES -->
+      <div id="cms-panel-schedule" class="hidden grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <form id="schedule-themes-form" class="lg:col-span-5 space-y-3 text-xs">
+          <p class="font-bold text-royal">Day Themes (Shown on /schedule)</p>
+          <div class="grid grid-cols-1 gap-2.5">
+            <div><label class="block font-bold mb-1">Day 1 Theme (EN)</label><input id="sch_d1_en" type="text" value={settings.day1_theme_en} class="w-full px-3 py-2 rounded border-2 border-ink bg-cream" /></div>
+            <div><label class="block font-bold mb-1">Day 1 Theme (HI)</label><input id="sch_d1_hi" type="text" value={settings.day1_theme_hi} class="w-full px-3 py-2 rounded border-2 border-ink bg-cream" /></div>
+            <div><label class="block font-bold mb-1">Day 2 Theme (EN)</label><input id="sch_d2_en" type="text" value={settings.day2_theme_en} class="w-full px-3 py-2 rounded border-2 border-ink bg-cream" /></div>
+            <div><label class="block font-bold mb-1">Day 2 Theme (HI)</label><input id="sch_d2_hi" type="text" value={settings.day2_theme_hi} class="w-full px-3 py-2 rounded border-2 border-ink bg-cream" /></div>
+            <div><label class="block font-bold mb-1">Day 3 Theme (EN)</label><input id="sch_d3_en" type="text" value={settings.day3_theme_en} class="w-full px-3 py-2 rounded border-2 border-ink bg-cream" /></div>
+            <div><label class="block font-bold mb-1">Day 3 Theme (HI)</label><input id="sch_d3_hi" type="text" value={settings.day3_theme_hi} class="w-full px-3 py-2 rounded border-2 border-ink bg-cream" /></div>
+          </div>
+          <button type="submit" class="px-4 py-2 rounded-md bg-royal text-white stitch-btn font-bold cursor-pointer">Save Day Themes</button>
+          <p id="sch-cms-msg" class="hidden font-bold text-emerald-700"></p>
+        </form>
+        <div class="lg:col-span-7 space-y-3 max-h-96 overflow-y-auto pr-1 text-xs">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <p class="font-bold text-royal">Timetable Items by Day</p>
+            <div class="flex gap-2">
+              <button type="button" id="sch-add-session-btn" class="px-2.5 py-1 rounded bg-gold text-ink border-2 border-ink font-bold cursor-pointer">+ Add Session</button>
+              <button type="button" id="sch-add-workshop-btn" class="px-2.5 py-1 rounded bg-gold text-ink border-2 border-ink font-bold cursor-pointer">+ Add Workshop</button>
+            </div>
+          </div>
+          {[1, 2, 3].map((d) => {
+            const dSes = sessions.filter((s) => s.day_number === d);
+            const dWs = workshops.filter((w) => w.day_number === d);
+            return (
+              <div class="p-3 rounded-lg bg-cream border-2 border-ink space-y-1.5">
+                <div class="flex items-center justify-between gap-2">
+                  <p class="font-bold text-ink">Day {d} ({dSes.length} sessions, {dWs.length} workshops)</p>
+                  {(dSes.length > 0 || dWs.length > 0) && (
+                    <button type="button" data-clear-day={d} class="px-2 py-0.5 rounded bg-red-100 text-red-900 border border-ink font-bold cursor-pointer">
+                      Clear Day {d}
+                    </button>
+                  )}
+                </div>
+                {dSes.map((s) => (
+                  <div class="flex items-center justify-between gap-2 bg-white px-2.5 py-1.5 rounded border border-border-warm">
+                    <span><strong class="font-mono text-royal">{s.session_code}</strong> • {s.time_slot} • {s.title_en} ({s.venue_code})</span>
+                    <div class="shrink-0 flex items-center gap-2">
+                      <button type="button" data-jump-session={s.id} class="text-royal font-bold underline cursor-pointer">Edit</button>
+                      <button type="button" data-remove-schedule-session={s.id} class="text-red-700 font-bold underline cursor-pointer">Remove</button>
+                    </div>
+                  </div>
+                ))}
+                {dWs.map((w) => (
+                  <div class="flex items-center justify-between gap-2 bg-white px-2.5 py-1.5 rounded border border-border-warm">
+                    <span><strong class="font-mono text-emerald-700">{w.workshop_code}</strong> • {w.time_slot} • {w.title_en}</span>
+                    <div class="shrink-0 flex items-center gap-2">
+                      <button type="button" data-jump-workshop={w.id} class="text-royal font-bold underline cursor-pointer">Edit</button>
+                      <button type="button" data-remove-schedule-workshop={w.id} class="text-red-700 font-bold underline cursor-pointer">Remove</button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      <!-- TAB: ANNOUNCEMENTS -->
+      <div id="cms-panel-announcements" class="hidden grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <div class="lg:col-span-6 space-y-2 max-h-96 overflow-y-auto pr-1">
+          {announcements.length === 0 ? (
+            <p class="text-xs text-ink-muted py-4">No announcements published yet.</p>
+          ) : (
+            announcements.map((ann) => (
+              <div class="flex items-start justify-between gap-3 p-3 rounded-lg bg-cream border-2 border-ink text-xs">
+                <div class="space-y-1">
+                  <p class="font-bold text-ink">{ann.title_en}</p>
+                  <p class="text-ink-muted line-clamp-2">{ann.body_en}</p>
+                </div>
+                <button
+                  type="button"
+                  data-del-announcement={ann.id}
+                  class="shrink-0 px-3 py-1.5 rounded bg-red-100 text-red-900 border-2 border-ink font-bold cursor-pointer"
+                >
+                  Delete
+                </button>
+              </div>
+            ))
+          )}
+        </div>
+        <form id="ann-tab-form" class="lg:col-span-6 space-y-3 text-xs">
+          <p class="font-bold text-royal">+ Add New Announcement / News</p>
+          <div>
+            <label class="block font-bold mb-1">Title (EN) *</label>
+            <input id="ann_tab_title_en" type="text" required class="w-full px-3 py-2 rounded border-2 border-ink bg-cream" />
+          </div>
+          <div>
+            <label class="block font-bold mb-1">Title (HI)</label>
+            <input id="ann_tab_title_hi" type="text" class="w-full px-3 py-2 rounded border-2 border-ink bg-cream" />
+          </div>
+          <div>
+            <label class="block font-bold mb-1">Body (EN) *</label>
+            <textarea id="ann_tab_body_en" rows="3" required class="w-full px-3 py-2 rounded border-2 border-ink bg-cream"></textarea>
+          </div>
+          <button type="submit" class="px-4 py-2 rounded-md bg-gold text-ink stitch-btn font-bold cursor-pointer">
+            + Publish News
+          </button>
+          <p id="ann-tab-msg" class="hidden font-bold text-emerald-700"></p>
         </form>
       </div>
     </div>
@@ -511,6 +645,10 @@ const totalCheckins = attRow?.cnt ?? 0;
           registration_status: document.getElementById('cfg_reg_status').value,
           target_schools: Number(document.getElementById('cfg_t_sch').value),
           target_students: Number(document.getElementById('cfg_t_stu').value),
+          upi_id: document.getElementById('cfg_upi_id').value,
+          upi_payee_name: document.getElementById('cfg_upi_name').value,
+          upi_amount: document.getElementById('cfg_upi_amount').value,
+          upi_note: document.getElementById('cfg_upi_note').value,
         }),
       });
       if (res.ok) {
@@ -544,7 +682,7 @@ const totalCheckins = attRow?.cnt ?? 0;
     document.querySelectorAll('[data-cms-tab]').forEach(function (btn) {
       btn.addEventListener('click', function () {
         var tab = btn.getAttribute('data-cms-tab');
-        ['speakers', 'sessions', 'workshops'].forEach(function (t) {
+        ['speakers', 'sessions', 'workshops', 'schedule', 'announcements'].forEach(function (t) {
           document.getElementById('cms-panel-' + t).classList.toggle('hidden', t !== tab);
         });
         document.querySelectorAll('.cms-tab-btn').forEach(function (b) {
@@ -611,13 +749,65 @@ const totalCheckins = attRow?.cnt ?? 0;
 
     document.getElementById('del-speaker-btn').addEventListener('click', async function () {
       var id = document.getElementById('sp_id').value;
-      if (!id) return;
+      if (!id || !confirm('Remove this speaker from the website?')) return;
       var res = await fetch('/api/ops/cms', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ entity: 'speaker', action: 'delete', id: id }),
       });
       if (res.ok) location.reload();
+    });
+
+    document.getElementById('del-session-btn').addEventListener('click', async function () {
+      var id = document.getElementById('ses_id').value;
+      if (!id || !confirm('Remove this session from the programme?')) return;
+      var res = await fetch('/api/ops/cms', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ entity: 'session', action: 'delete', id: id }),
+      });
+      if (res.ok) location.reload();
+    });
+
+    document.getElementById('del-workshop-btn').addEventListener('click', async function () {
+      var id = document.getElementById('ws_id').value;
+      if (!id || !confirm('Remove this workshop from the website?')) return;
+      var res = await fetch('/api/ops/cms', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ entity: 'workshop', action: 'delete', id: id }),
+      });
+      if (res.ok) location.reload();
+    });
+
+    document.querySelectorAll('[data-del-announcement]').forEach(function (btn) {
+      btn.addEventListener('click', async function () {
+        var id = btn.getAttribute('data-del-announcement');
+        if (!id || !confirm('Remove this announcement from /news?')) return;
+        var res = await fetch('/api/ops/cms', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ entity: 'announcement', action: 'delete', id: id }),
+        });
+        if (res.ok) location.reload();
+      });
+    });
+
+    document.getElementById('new-session-btn').addEventListener('click', function () {
+      document.getElementById('ses_id').value = '';
+      document.getElementById('ses_code_label').textContent = 'Creating New Session';
+      document.getElementById('ses_title_en').value = '';
+      document.getElementById('ses_title_hi').value = '';
+      document.getElementById('ses_day').value = '1';
+      document.getElementById('ses_time').value = '';
+      document.getElementById('ses_venue').value = 'V1';
+      document.getElementById('ses_zone').value = 'Z1';
+      document.getElementById('ses_speaker').value = '';
+      document.getElementById('ses_group').value = 'All';
+      document.getElementById('ses_lang').value = 'Bilingual';
+      document.getElementById('ses_desc_en').value = '';
+      document.getElementById('ses_desc_hi').value = '';
+      document.getElementById('del-session-btn').classList.add('hidden');
     });
 
     document.querySelectorAll('[data-edit-session]').forEach(function (btn) {
@@ -627,6 +817,7 @@ const totalCheckins = attRow?.cnt ?? 0;
         document.getElementById('ses_code_label').textContent = 'Editing: ' + s.session_code;
         document.getElementById('ses_title_en').value = s.title_en || '';
         document.getElementById('ses_title_hi').value = s.title_hi || '';
+        document.getElementById('ses_day').value = String(s.day_number || 1);
         document.getElementById('ses_time').value = s.time_slot || '';
         document.getElementById('ses_venue').value = s.venue_code || 'V1';
         document.getElementById('ses_zone').value = s.zone_code || 'Z1';
@@ -635,6 +826,7 @@ const totalCheckins = attRow?.cnt ?? 0;
         document.getElementById('ses_lang').value = s.session_language || 'Bilingual';
         document.getElementById('ses_desc_en').value = s.description_en || '';
         document.getElementById('ses_desc_hi').value = s.description_hi || '';
+        document.getElementById('del-session-btn').classList.remove('hidden');
       });
     });
 
@@ -648,6 +840,7 @@ const totalCheckins = attRow?.cnt ?? 0;
           id: document.getElementById('ses_id').value,
           title_en: document.getElementById('ses_title_en').value,
           title_hi: document.getElementById('ses_title_hi').value,
+          day_number: Number(document.getElementById('ses_day').value),
           time_slot: document.getElementById('ses_time').value,
           venue_code: document.getElementById('ses_venue').value,
           zone_code: document.getElementById('ses_zone').value,
@@ -660,9 +853,25 @@ const totalCheckins = attRow?.cnt ?? 0;
       });
       if (res.ok) {
         var m = document.getElementById('ses-cms-msg');
-        m.textContent = 'Session saved!';
+        m.textContent = 'Session saved! Reloading...';
         m.classList.remove('hidden');
+        setTimeout(function () { location.reload(); }, 700);
       }
+    });
+
+    document.getElementById('new-workshop-btn').addEventListener('click', function () {
+      document.getElementById('ws_id').value = '';
+      document.getElementById('ws_code_label').textContent = 'Creating New Workshop';
+      document.getElementById('ws_title_en').value = '';
+      document.getElementById('ws_title_hi').value = '';
+      document.getElementById('ws_day').value = '1';
+      document.getElementById('ws_zone').value = 'Z1';
+      document.getElementById('ws_time').value = '';
+      document.getElementById('ws_group').value = 'All';
+      document.getElementById('ws_cap').value = 30;
+      document.getElementById('ws_desc_en').value = '';
+      document.getElementById('ws_desc_hi').value = '';
+      document.getElementById('del-workshop-btn').classList.add('hidden');
     });
 
     document.querySelectorAll('[data-edit-workshop]').forEach(function (btn) {
@@ -672,11 +881,14 @@ const totalCheckins = attRow?.cnt ?? 0;
         document.getElementById('ws_code_label').textContent = 'Editing: ' + w.workshop_code;
         document.getElementById('ws_title_en').value = w.title_en || '';
         document.getElementById('ws_title_hi').value = w.title_hi || '';
+        document.getElementById('ws_day').value = String(w.day_number || 1);
+        document.getElementById('ws_zone').value = w.zone_code || 'Z1';
         document.getElementById('ws_time').value = w.time_slot || '';
         document.getElementById('ws_group').value = w.eligible_group || 'All';
         document.getElementById('ws_cap').value = w.capacity_cap || 30;
         document.getElementById('ws_desc_en').value = w.description_en || '';
         document.getElementById('ws_desc_hi').value = w.description_hi || '';
+        document.getElementById('del-workshop-btn').classList.remove('hidden');
       });
     });
 
@@ -690,6 +902,8 @@ const totalCheckins = attRow?.cnt ?? 0;
           id: document.getElementById('ws_id').value,
           title_en: document.getElementById('ws_title_en').value,
           title_hi: document.getElementById('ws_title_hi').value,
+          day_number: Number(document.getElementById('ws_day').value),
+          zone_code: document.getElementById('ws_zone').value,
           time_slot: document.getElementById('ws_time').value,
           eligible_group: document.getElementById('ws_group').value,
           capacity_cap: Number(document.getElementById('ws_cap').value),
@@ -699,8 +913,122 @@ const totalCheckins = attRow?.cnt ?? 0;
       });
       if (res.ok) {
         var m = document.getElementById('ws-cms-msg');
-        m.textContent = 'Workshop saved!';
+        m.textContent = 'Workshop saved! Reloading...';
         m.classList.remove('hidden');
+        setTimeout(function () { location.reload(); }, 700);
+      }
+    });
+
+    document.getElementById('schedule-themes-form').addEventListener('submit', async function (e) {
+      e.preventDefault();
+      var res = await fetch('/api/ops/cms', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          entity: 'schedule_themes',
+          day1_theme_en: document.getElementById('sch_d1_en').value,
+          day1_theme_hi: document.getElementById('sch_d1_hi').value,
+          day2_theme_en: document.getElementById('sch_d2_en').value,
+          day2_theme_hi: document.getElementById('sch_d2_hi').value,
+          day3_theme_en: document.getElementById('sch_d3_en').value,
+          day3_theme_hi: document.getElementById('sch_d3_hi').value,
+        }),
+      });
+      if (res.ok) {
+        var m = document.getElementById('sch-cms-msg');
+        m.textContent = 'Day themes saved!';
+        m.classList.remove('hidden');
+      }
+    });
+
+    document.getElementById('sch-add-session-btn').addEventListener('click', function () {
+      document.querySelector('[data-cms-tab="sessions"]').click();
+      document.getElementById('new-session-btn').click();
+    });
+
+    document.getElementById('sch-add-workshop-btn').addEventListener('click', function () {
+      document.querySelector('[data-cms-tab="workshops"]').click();
+      document.getElementById('new-workshop-btn').click();
+    });
+
+    document.querySelectorAll('[data-jump-session]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var id = btn.getAttribute('data-jump-session');
+        document.querySelector('[data-cms-tab="sessions"]').click();
+        document.querySelectorAll('[data-edit-session]').forEach(function (item) {
+          var s = JSON.parse(item.getAttribute('data-edit-session'));
+          if (s.id === id) item.click();
+        });
+      });
+    });
+
+    document.querySelectorAll('[data-jump-workshop]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var id = btn.getAttribute('data-jump-workshop');
+        document.querySelector('[data-cms-tab="workshops"]').click();
+        document.querySelectorAll('[data-edit-workshop]').forEach(function (item) {
+          var w = JSON.parse(item.getAttribute('data-edit-workshop'));
+          if (w.id === id) item.click();
+        });
+      });
+    });
+
+    document.querySelectorAll('[data-remove-schedule-session]').forEach(function (btn) {
+      btn.addEventListener('click', async function () {
+        var id = btn.getAttribute('data-remove-schedule-session');
+        if (!id || !confirm('Remove this session from the schedule?')) return;
+        var res = await fetch('/api/ops/cms', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ entity: 'session', action: 'delete', id: id }),
+        });
+        if (res.ok) location.reload();
+      });
+    });
+
+    document.querySelectorAll('[data-remove-schedule-workshop]').forEach(function (btn) {
+      btn.addEventListener('click', async function () {
+        var id = btn.getAttribute('data-remove-schedule-workshop');
+        if (!id || !confirm('Remove this workshop from the schedule?')) return;
+        var res = await fetch('/api/ops/cms', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ entity: 'workshop', action: 'delete', id: id }),
+        });
+        if (res.ok) location.reload();
+      });
+    });
+
+    document.querySelectorAll('[data-clear-day]').forEach(function (btn) {
+      btn.addEventListener('click', async function () {
+        var day = Number(btn.getAttribute('data-clear-day'));
+        if (!day || !confirm('Remove ALL sessions and workshops from Day ' + day + '?')) return;
+        var res = await fetch('/api/ops/cms', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ entity: 'schedule_day', action: 'delete', day_number: day }),
+        });
+        if (res.ok) location.reload();
+      });
+    });
+
+    document.getElementById('ann-tab-form').addEventListener('submit', async function (e) {
+      e.preventDefault();
+      var res = await fetch('/api/ops/cms', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          entity: 'announcement',
+          title_en: document.getElementById('ann_tab_title_en').value,
+          title_hi: document.getElementById('ann_tab_title_hi').value,
+          body_en: document.getElementById('ann_tab_body_en').value,
+        }),
+      });
+      if (res.ok) {
+        var m = document.getElementById('ann-tab-msg');
+        m.textContent = 'News published! Reloading...';
+        m.classList.remove('hidden');
+        setTimeout(function () { location.reload(); }, 700);
       }
     });
   })();

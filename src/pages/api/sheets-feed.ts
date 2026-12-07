@@ -60,9 +60,13 @@ export const GET: APIRoute = async ({ url, locals }) => {
       .prepare(
         `SELECT st.student_code, st.student_name, sc.school_code, sc.school_name,
                 st.class_grade, st.class_section, st.student_age, st.class_bracket,
-                st.parent_name, st.guardian_phone, st.allocated_workshop_slug, st.status, st.created_at
+                st.parent_name, st.guardian_phone,
+                COALESCE(w.title_en, st.allocated_workshop_slug, '') AS workshop_name,
+                st.allocated_workshop_slug AS workshop_code,
+                st.status, st.created_at
          FROM students st
          LEFT JOIN schools sc ON st.school_id = sc.id
+         LEFT JOIN workshops w ON st.allocated_workshop_slug = w.workshop_code
          ORDER BY st.student_code ASC`
       )
       .all<Record<string, unknown>>();

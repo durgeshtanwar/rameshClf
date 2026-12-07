@@ -27,8 +27,8 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
     rows = res.results ?? [];
   } else {
     const query = staff.role === 'school_coordinator' && staff.schoolId
-      ? db.prepare(`SELECT st.student_code, st.student_name, st.class_grade, st.class_bracket, st.guardian_phone, st.allocated_workshop_slug, st.status, st.created_at FROM students st WHERE st.school_id = ? ORDER BY st.student_code ASC`).bind(staff.schoolId)
-      : db.prepare(`SELECT st.student_code, st.student_name, sc.school_code, sc.school_name, st.class_grade, st.class_bracket, st.guardian_phone, st.allocated_workshop_slug, st.status, st.created_at FROM students st LEFT JOIN schools sc ON st.school_id = sc.id ORDER BY st.student_code ASC`);
+      ? db.prepare(`SELECT st.student_code, st.student_name, st.class_grade, st.class_bracket, st.guardian_phone, COALESCE(w.title_en, st.allocated_workshop_slug, '') AS workshop_name, st.allocated_workshop_slug AS workshop_code, st.status, st.created_at FROM students st LEFT JOIN workshops w ON st.allocated_workshop_slug = w.workshop_code WHERE st.school_id = ? ORDER BY st.student_code ASC`).bind(staff.schoolId)
+      : db.prepare(`SELECT st.student_code, st.student_name, sc.school_code, sc.school_name, st.class_grade, st.class_bracket, st.guardian_phone, COALESCE(w.title_en, st.allocated_workshop_slug, '') AS workshop_name, st.allocated_workshop_slug AS workshop_code, st.status, st.created_at FROM students st LEFT JOIN schools sc ON st.school_id = sc.id LEFT JOIN workshops w ON st.allocated_workshop_slug = w.workshop_code ORDER BY st.student_code ASC`);
     const res = await query.all<Record<string, unknown>>();
     rows = res.results ?? [];
   }

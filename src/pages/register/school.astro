@@ -284,6 +284,47 @@ const interestOptions = [
         <p><strong>Dates:</strong> {settings.dates_display_en}</p>
         <p><strong>Venue:</strong> {settings.venue_name_en}, Bikaner</p>
       </div>
+
+      {settings.upi_id ? (
+        <div class="p-4 sm:p-5 rounded-xl bg-cream border-2 border-ink shadow-[3px_3px_0px_#1E1B18] flex flex-col sm:flex-row items-center gap-4">
+          <div class="shrink-0 bg-white border-2 border-ink rounded-lg p-2">
+            <img id="upi-qr-img" src="/api/upi-qr" alt="UPI Payment QR Code" class="w-40 h-40 object-contain" />
+          </div>
+          <div class="space-y-1.5 text-center sm:text-left">
+            <p class="text-xs font-extrabold uppercase tracking-wider text-royal">
+              {pick(lang, 'Registration Fee Payment (UPI)', 'पंजीकरण शुल्क भुगतान (UPI)')}
+            </p>
+            <p class="text-sm font-bold text-ink">
+              {pick(lang, 'Scan with any UPI app (GPay, PhonePe, Paytm, BHIM)', 'किसी भी UPI ऐप से स्कैन करें')}
+            </p>
+            <p class="text-xs text-ink">
+              <strong>UPI ID:</strong> <span class="font-mono font-bold select-all">{settings.upi_id}</span>
+            </p>
+            {settings.upi_amount && (
+              <p class="text-xs text-ink">
+                <strong>{pick(lang, 'Amount:', 'राशि:')}</strong> <span class="font-bold">₹{settings.upi_amount}</span>
+              </p>
+            )}
+            {settings.upi_payee_name && (
+              <p class="text-xs text-ink">
+                <strong>{pick(lang, 'Payee:', 'प्राप्तकर्ता:')}</strong> {settings.upi_payee_name}
+              </p>
+            )}
+            {settings.upi_note && (
+              <p class="text-xs text-ink-muted">{settings.upi_note}</p>
+            )}
+            <p class="text-[11px] font-bold text-ink-muted">
+              {pick(lang, 'Include your School ID in the payment note for faster approval.', 'त्वरित स्वीकृति के लिए भुगतान नोट में अपना स्कूल आईडी शामिल करें।')}
+            </p>
+          </div>
+        </div>
+      ) : (
+        <div class="p-4 rounded-xl bg-cream border-2 border-dashed border-ink text-xs text-ink-muted space-y-1">
+          <p class="font-bold text-ink">{pick(lang, 'Payment / UPI Details', 'भुगतान / UPI विवरण')}</p>
+          <p>{pick(lang, 'UPI QR payment details will be shared shortly by the Organising Committee. Please save your School ID above for reference.', 'UPI QR भुगतान विवरण आयोजन समिति द्वारा शीघ्र साझा किए जाएंगे। कृपया संदर्भ के लिए ऊपर दिया गया अपना स्कूल आईडी सहेजें।')}</p>
+        </div>
+      )}
+
       <p class="text-sm font-bold text-royal">Let young minds read, imagine, create and inspire!</p>
       <p class="text-xs font-bold text-ink-muted">Regards,<br/>Organising Committee<br/>RES CLF {settings.festival_year}</p>
 
@@ -385,6 +426,10 @@ const interestOptions = [
         document.getElementById('issued-school-code').textContent = data.school_code;
         document.getElementById('issued-school-name').textContent = data.school_name;
         document.getElementById('school-status-link').href = '/registration-status?code=' + encodeURIComponent(data.school_code);
+        var upiImg = document.getElementById('upi-qr-img');
+        if (upiImg) {
+          upiImg.src = '/api/upi-qr?code=' + encodeURIComponent(data.school_code);
+        }
         form.classList.add('hidden');
         successBox.classList.remove('hidden');
         window.scrollTo({ top: 0, behavior: 'smooth' });
