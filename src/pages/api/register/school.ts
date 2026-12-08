@@ -5,6 +5,7 @@ import {
   nextSequentialCode,
   normalizeSchoolFingerprint,
 } from '../../../lib/registration';
+import { sendSchoolRegistrationEmail } from '../../../lib/email';
 
 export const POST: APIRoute = async ({ request, locals }) => {
   const db = getDB(locals);
@@ -165,6 +166,16 @@ export const POST: APIRoute = async ({ request, locals }) => {
     school_name: schoolName,
     affiliation_board: affiliationBoard,
     total_students: totalStudents,
+  });
+
+  await sendSchoolRegistrationEmail({
+    origin: new URL(request.url).origin,
+    toEmail: coordinatorEmail,
+    coordinatorName,
+    schoolName,
+    schoolCode,
+    totalStudents,
+    replyTo: settings.contact_email,
   });
 
   return Response.json(

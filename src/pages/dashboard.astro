@@ -143,6 +143,11 @@ const totalCheckins = attRow?.cnt ?? 0;
                         Reject
                       </button>
                     )}
+                    {sc.coordinator_email && (
+                      <button type="button" data-school-action="resend_email" data-school-code={sc.school_code} class="px-2.5 py-1 rounded bg-cream text-ink border border-ink font-bold cursor-pointer">
+                        Resend Mail
+                      </button>
+                    )}
                   </td>
                 )}
               </tr>
@@ -601,6 +606,13 @@ const totalCheckins = attRow?.cnt ?? 0;
         });
         var data = await res.json();
         var msg = document.getElementById('school-action-msg');
+        if (action === 'resend_email') {
+          msg.textContent = data.ok
+            ? code + ' -> Email resent to ' + data.to
+            : (data.error || 'Failed to resend email');
+          msg.classList.remove('hidden');
+          return;
+        }
         msg.textContent = data.ok
           ? code + ' -> ' + data.status + (data.provisioned_email ? ' (Coordinator login: ' + data.provisioned_email + ' / ' + data.temp_password + ')' : '')
           : (data.error || 'Action failed');

@@ -2,6 +2,7 @@ import type { APIRoute } from 'astro';
 import { getAuth, getStaffContext, hasRole } from '../../../lib/auth';
 import { getDB } from '../../../lib/festivalData';
 import { logFestivalAudit } from '../../../lib/registration';
+import { sendSchoolStatusEmail } from '../../../lib/email';
 
 export const POST: APIRoute = async ({ request, url, locals }) => {
   const staff = await getStaffContext(request, url.origin);
@@ -18,17 +19,65 @@ export const POST: APIRoute = async ({ request, url, locals }) => {
   const reason = String(body.reason ?? '').trim();
   const provisionCoordinator = body.provision_coordinator === true;
 
-  if (!schoolCode || !['approve', 'reject'].includes(action)) {
+  if (!schoolCode || !['approve', 'reject', 'resend_email'].includes(action)) {
     return Response.json({ ok: false, error: 'Invalid school_code or action' }, { status: 400 });
   }
 
   const school = await db
-    .prepare(`SELECT id, school_code, school_name, coordinator_name, coordinator_email FROM schools WHERE UPPER(school_code) = ?`)
+    .prepare(`SELECT id, school_code, school_name, coordinator_name, coordinator_email, total_students, status FROM schools WHERE UPPER(school_code) = ?`)
     .bind(schoolCode)
-    .first<{ id: string; school_code: string; school_name: string; coordinator_name: string; coordinator_email: string }>();
+    .first<{
+      id: string;
+      school_code: string;
+      school_name: string;
+      coordinator_name: string;
+      coordinator_email: string;
+      total_students: number;
+      status: string;
+    }>();
 
   if (!school) {
     return Response.json({ ok: false, error: 'School not found' }, { status: 404 });
+  }
+
+  if (action === 'resend_email') {
+    if (!school.coordinator_email) {
+      return Response.json({ ok: false, error: 'No coordinator email on file for this school' }, { status: 400 });
+    }
+    const { sendSchoolRegistrationEmail } = await import('../../../lib/email');
+    const sent =
+      school.status === 'approved' || school.status === 'rejected'
+        ? await sendSchoolStatusEmail({
+            origin: url.origin,
+            toEmail: school.coordinator_email,
+            coordinatorName: school.coordinator_name,
+            schoolName: school.school_name,
+            schoolCode: school.school_code,
+            status: school.status,
+          })
+        : await sendSchoolRegistrationEmail({
+            origin: url.origin,
+            toEmail: school.coordinator_email,
+            coordinatorName: school.coordinator_name,
+            schoolName: school.school_name,
+            schoolCode: school.school_code,
+            totalStudents: Number(school.total_students || 0),
+          });
+
+    await logFestivalAudit(db, staff.userId, staff.role, 'school.resend_email', 'school', school.school_code, {
+      to: school.coordinator_email,
+      status: school.status,
+      sent,
+    });
+
+    return Response.json({
+      ok: sent,
+      school_code: school.school_code,
+      status: school.status,
+      email_sent: sent,
+      to: school.coordinator_email,
+      error: sent ? undefined : 'Email delivery failed; check Cloudflare Email Sending logs',
+    });
   }
 
   const nextStatus = action === 'approve' ? 'approved' : 'rejected';
@@ -72,6 +121,18 @@ export const POST: APIRoute = async ({ request, url, locals }) => {
     reason: reason || null,
     provisioned_email: provisionedEmail,
   });
+
+  if ((nextStatus === 'approved' || nextStatus === 'rejected') && school.coordinator_email) {
+    await sendSchoolStatusEmail({
+      origin: url.origin,
+      toEmail: school.coordinator_email,
+      coordinatorName: school.coordinator_name,
+      schoolName: school.school_name,
+      schoolCode: school.school_code,
+      status: nextStatus,
+      reason,
+    });
+  }
 
   return Response.json({
     ok: true,

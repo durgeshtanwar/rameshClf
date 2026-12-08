@@ -25,5 +25,10 @@
       "binding": "SESSION",
       "id": "c3baf638e120427eacbd3445f0372b55"
     }
+  ],
+  "send_email": [
+    {
+      "name": "EMAIL"
+    }
   ]
 }
