@@ -17,6 +17,17 @@ export interface StaffContext {
   schoolName: string | null;
 }
 
+function resolveAuthSecret(e: Record<string, unknown>): string {
+  const configured = typeof e?.BETTER_AUTH_SECRET === 'string' ? e.BETTER_AUTH_SECRET.trim() : '';
+  if (configured) return configured;
+  if (import.meta.env.DEV) {
+    const g = globalThis as Record<string, unknown>;
+    if (!g.__tectromDevAuthSecret) g.__tectromDevAuthSecret = crypto.randomUUID();
+    return g.__tectromDevAuthSecret as string;
+  }
+  throw new Error('Missing BETTER_AUTH_SECRET environment variable in production.');
+}
+
 export function getAuth(baseURL?: string) {
   const e = env as Record<string, unknown>;
   const db = new Kysely({
@@ -28,7 +39,7 @@ export function getAuth(baseURL?: string) {
       db,
       type: 'sqlite',
     },
-    secret: (e.BETTER_AUTH_SECRET as string) || 'resclf-2026-better-auth-dev-secret-change-in-prod',
+    secret: resolveAuthSecret(e),
     baseURL: baseURL || (e.BETTER_AUTH_URL as string) || 'http://localhost:4321',
     trustedOrigins: [
       'http://localhost:4321',
