@@ -127,27 +127,37 @@ const totalCheckins = attRow?.cnt ?? 0;
           <tbody>
             {schools.map((sc) => (
               <tr class="border-b border-border-warm">
-                <td class="p-2.5 font-mono font-bold">{sc.school_code}</td>
+                <td class="p-2.5 font-mono font-bold whitespace-nowrap">{sc.school_code}</td>
                 <td class="p-2.5 font-bold">{sc.school_name} <span class="font-normal text-ink-muted">({sc.city})</span></td>
-                <td class="p-2.5">{sc.count_vi_viii} / {sc.count_ix_x} / {sc.count_xi_xii} = <strong>{sc.total_students}</strong></td>
-                <td class="p-2.5 uppercase font-bold">{sc.status}</td>
+                <td class="p-2.5 whitespace-nowrap">{sc.count_vi_viii} / {sc.count_ix_x} / {sc.count_xi_xii} = <strong>{sc.total_students}</strong></td>
+                <td class="p-2.5 uppercase font-bold whitespace-nowrap">{sc.status}</td>
                 {staff.role === 'super_admin' && (
-                  <td class="p-2.5 flex flex-wrap gap-1.5">
-                    {sc.status !== 'approved' && (
-                      <button type="button" data-school-action="approve" data-school-code={sc.school_code} class="px-2.5 py-1 rounded bg-success text-ink border border-ink font-bold cursor-pointer">
-                        Approve + Provision Login
+                  <td class="p-2.5 align-middle">
+                    <div class="flex flex-nowrap items-center gap-1.5 text-[11px]">
+                      {sc.status !== 'approved' && (
+                        <button type="button" data-school-action="approve" data-school-code={sc.school_code} class="px-2 py-1 rounded bg-success text-ink border border-ink font-bold cursor-pointer whitespace-nowrap">
+                          Approve + Provision Login
+                        </button>
+                      )}
+                      {sc.status !== 'rejected' && (
+                        <button type="button" data-school-action="reject" data-school-code={sc.school_code} class="px-2 py-1 rounded bg-red-100 text-red-900 border border-ink font-bold cursor-pointer whitespace-nowrap">
+                          Reject
+                        </button>
+                      )}
+                      {sc.coordinator_email && (
+                        <button type="button" data-school-action="resend_email" data-school-code={sc.school_code} class="px-2 py-1 rounded bg-cream text-ink border border-ink font-bold cursor-pointer whitespace-nowrap">
+                          Resend Mail
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        data-school-delete={sc.school_code}
+                        data-school-name={sc.school_name}
+                        class="px-2 py-1 rounded bg-red-600 text-white border border-ink font-bold cursor-pointer hover:bg-red-700 whitespace-nowrap"
+                      >
+                        Delete
                       </button>
-                    )}
-                    {sc.status !== 'rejected' && (
-                      <button type="button" data-school-action="reject" data-school-code={sc.school_code} class="px-2.5 py-1 rounded bg-red-100 text-red-900 border border-ink font-bold cursor-pointer">
-                        Reject
-                      </button>
-                    )}
-                    {sc.coordinator_email && (
-                      <button type="button" data-school-action="resend_email" data-school-code={sc.school_code} class="px-2.5 py-1 rounded bg-cream text-ink border border-ink font-bold cursor-pointer">
-                        Resend Mail
-                      </button>
-                    )}
+                    </div>
                   </td>
                 )}
               </tr>
@@ -156,6 +166,43 @@ const totalCheckins = attRow?.cnt ?? 0;
         </table>
       </div>
       <div id="school-action-msg" class="hidden p-3 rounded-md bg-gold-soft border-2 border-ink text-xs font-bold"></div>
+
+      <dialog id="delete-school-modal" class="m-auto rounded-xl border-2 border-ink bg-white p-6 shadow-[6px_6px_0px_#1E1B18] max-w-md w-[92vw] backdrop:bg-ink/50">
+        <div class="space-y-4">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <span class="inline-block px-2.5 py-0.5 rounded-full bg-red-100 border border-ink text-[11px] font-bold text-red-900">Permanent Action</span>
+              <h3 class="text-lg font-bold text-ink mt-1">Delete School Registration</h3>
+            </div>
+            <button type="button" id="del-modal-close" class="px-2 py-1 text-sm font-bold text-ink-muted hover:text-ink cursor-pointer" aria-label="Close">✕</button>
+          </div>
+          <div class="p-3 rounded-lg bg-red-50 border-2 border-red-200 text-xs space-y-1">
+            <p class="font-bold text-red-950" id="del-school-summary"></p>
+            <p class="text-red-900">This will permanently remove the school, its coordinator access, and all linked student QR passes, workshop allocations, and attendance records.</p>
+          </div>
+          <div>
+            <label for="del-confirm-input" class="block text-xs font-bold text-ink mb-1.5">
+              Type <span class="font-mono text-red-700">DELETE</span> to confirm:
+            </label>
+            <input
+              id="del-confirm-input"
+              type="text"
+              autocomplete="off"
+              placeholder="DELETE"
+              class="w-full min-h-[42px] px-3 py-2 rounded-md bg-cream border-2 border-ink text-sm font-mono uppercase"
+            />
+          </div>
+          <p id="del-modal-err" class="hidden text-xs font-bold text-red-700"></p>
+          <div class="flex items-center justify-end gap-2 pt-1">
+            <button type="button" id="del-modal-cancel" class="min-h-[40px] px-4 py-2 rounded-md bg-cream border-2 border-ink text-xs font-bold cursor-pointer">
+              Cancel
+            </button>
+            <button type="button" id="del-modal-confirm" disabled class="min-h-[40px] px-4 py-2 rounded-md bg-red-600 text-white border-2 border-ink text-xs font-bold disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer">
+              Permanently Delete
+            </button>
+          </div>
+        </div>
+      </dialog>
     </div>
 
     <!-- 3. Workshop Seat Fill Progress & Reports Export -->
@@ -619,6 +666,79 @@ const totalCheckins = attRow?.cnt ?? 0;
         msg.classList.remove('hidden');
         if (data.ok) setTimeout(function () { location.reload(); }, 1200);
       });
+    });
+
+    // Safe School Deletion Modal (requires typing DELETE)
+    var delDialog = document.getElementById('delete-school-modal');
+    var delInput = document.getElementById('del-confirm-input');
+    var delConfirmBtn = document.getElementById('del-modal-confirm');
+    var delSummary = document.getElementById('del-school-summary');
+    var delErr = document.getElementById('del-modal-err');
+    var pendingDeleteCode = '';
+
+    function closeDelModal() {
+      pendingDeleteCode = '';
+      if (delInput) delInput.value = '';
+      if (delConfirmBtn) delConfirmBtn.disabled = true;
+      if (delErr) delErr.classList.add('hidden');
+      if (delDialog && delDialog.open) delDialog.close();
+    }
+
+    document.querySelectorAll('[data-school-delete]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        pendingDeleteCode = btn.getAttribute('data-school-delete') || '';
+        var name = btn.getAttribute('data-school-name') || '';
+        if (delSummary) delSummary.textContent = name + ' (' + pendingDeleteCode + ')';
+        if (delInput) delInput.value = '';
+        if (delConfirmBtn) delConfirmBtn.disabled = true;
+        if (delErr) delErr.classList.add('hidden');
+        if (delDialog) delDialog.showModal();
+        setTimeout(function () { if (delInput) delInput.focus(); }, 30);
+      });
+    });
+
+    delInput?.addEventListener('input', function () {
+      if (delConfirmBtn) delConfirmBtn.disabled = delInput.value.trim().toUpperCase() !== 'DELETE';
+    });
+    document.getElementById('del-modal-close')?.addEventListener('click', closeDelModal);
+    document.getElementById('del-modal-cancel')?.addEventListener('click', closeDelModal);
+
+    delConfirmBtn?.addEventListener('click', async function () {
+      if (!pendingDeleteCode || delInput.value.trim().toUpperCase() !== 'DELETE') return;
+      delConfirmBtn.disabled = true;
+      delConfirmBtn.textContent = 'Deleting...';
+      if (delErr) delErr.classList.add('hidden');
+      try {
+        var res = await fetch('/api/ops/schools', {
+          method: 'DELETE',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ school_code: pendingDeleteCode, confirm: 'DELETE' }),
+        });
+        var data = await res.json();
+        if (!res.ok || !data.ok) {
+          if (delErr) {
+            delErr.textContent = data.error || 'Failed to delete school';
+            delErr.classList.remove('hidden');
+          }
+          delConfirmBtn.disabled = false;
+          delConfirmBtn.textContent = 'Permanently Delete';
+          return;
+        }
+        closeDelModal();
+        var msg = document.getElementById('school-action-msg');
+        if (msg) {
+          msg.textContent = 'Deleted ' + data.deleted_school_code + ' (removed ' + (data.removed_students || 0) + ' linked students).';
+          msg.classList.remove('hidden');
+        }
+        setTimeout(function () { location.reload(); }, 900);
+      } catch (err) {
+        if (delErr) {
+          delErr.textContent = 'Network error while deleting.';
+          delErr.classList.remove('hidden');
+        }
+        delConfirmBtn.disabled = false;
+        delConfirmBtn.textContent = 'Permanently Delete';
+      }
     });
 
     document.getElementById('stu-search').addEventListener('input', function (e) {

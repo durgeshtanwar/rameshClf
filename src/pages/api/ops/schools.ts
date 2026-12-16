@@ -142,3 +142,65 @@ export const POST: APIRoute = async ({ request, url, locals }) => {
     temp_password: tempPassword,
   });
 };
+
+export const DELETE: APIRoute = async ({ request, url, locals }) => {
+  const staff = await getStaffContext(request, url.origin);
+  if (!hasRole(staff, ['super_admin'])) {
+    return Response.json({ ok: false, error: 'Forbidden: Super Admin only' }, { status: 403 });
+  }
+
+  const db = getDB(locals);
+  if (!db) return Response.json({ ok: false, error: 'DB unavailable' }, { status: 503 });
+
+  let body: Record<string, unknown>;
+  try {
+    body = await request.json();
+  } catch {
+    return Response.json({ ok: false, error: 'Invalid JSON body' }, { status: 400 });
+  }
+
+  const schoolCode = String(body.school_code ?? '').trim().toUpperCase();
+  const confirmText = String(body.confirm ?? '').trim().toUpperCase();
+
+  if (!schoolCode) {
+    return Response.json({ ok: false, error: 'Missing school_code' }, { status: 400 });
+  }
+  if (confirmText !== 'DELETE') {
+    return Response.json({ ok: false, error: 'Type DELETE to confirm permanent deletion.' }, { status: 400 });
+  }
+
+  const school = await db
+    .prepare(`SELECT id, school_code, school_name FROM schools WHERE UPPER(school_code) = ?`)
+    .bind(schoolCode)
+    .first<{ id: string; school_code: string; school_name: string }>();
+
+  if (!school) {
+    return Response.json({ ok: false, error: 'School not found' }, { status: 404 });
+  }
+
+  const countRow = await db
+    .prepare(`SELECT COUNT(*) AS cnt FROM students WHERE school_id = ?`)
+    .bind(school.id)
+    .first<{ cnt: number }>();
+  const removedStudents = Number(countRow?.cnt ?? 0);
+
+  await db.batch([
+    db.prepare(`DELETE FROM attendance WHERE student_id IN (SELECT id FROM students WHERE school_id = ?)`).bind(school.id),
+    db.prepare(`DELETE FROM allocations WHERE student_id IN (SELECT id FROM students WHERE school_id = ?)`).bind(school.id),
+    db.prepare(`DELETE FROM students WHERE school_id = ?`).bind(school.id),
+    db.prepare(`DELETE FROM staff_profiles WHERE school_id = ?`).bind(school.id),
+    db.prepare(`UPDATE staff_users SET school_id = NULL WHERE school_id = ?`).bind(school.id),
+    db.prepare(`DELETE FROM schools WHERE id = ?`).bind(school.id),
+  ]);
+
+  await logFestivalAudit(db, staff.userId, staff.role, 'school.delete', 'school', school.school_code, {
+    school_name: school.school_name,
+    removed_students: removedStudents,
+  });
+
+  return Response.json({
+    ok: true,
+    deleted_school_code: school.school_code,
+    removed_students: removedStudents,
+  });
+};
