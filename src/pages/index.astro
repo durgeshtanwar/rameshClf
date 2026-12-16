@@ -82,8 +82,16 @@ const zonePillColors: Record<string, { bg: string; text: string; icon: string }>
           </a>
 
           <a
-            href="/programme"
+            href="/register/student"
             class="min-h-[44px] inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-md bg-gold text-ink stitch-btn hover:translate-x-[2px] hover:translate-y-[2px] hover:shadow-[2px_2px_0px_#1E1B18] transition-transform font-bold text-sm"
+          >
+            <span class="material-symbols-outlined text-lg" aria-hidden="true">person_add</span>
+            <span>{pick(lang, 'Student Registration', 'छात्र पंजीकरण')}</span>
+          </a>
+
+          <a
+            href="/programme"
+            class="min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-md bg-white text-ink border-2 border-ink hover:bg-tint transition-colors font-bold text-sm"
           >
             <span class="material-symbols-outlined text-lg" aria-hidden="true">auto_stories</span>
             <span>{pick(lang, 'Explore Programme', 'कार्यक्रम देखें')}</span>

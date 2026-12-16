@@ -94,12 +94,27 @@ const navLinks = [
           </button>
         </div>
 
-        <a
-          href="/register/school"
-          class="hidden sm:inline-flex items-center min-h-[40px] px-4 py-2 rounded-md bg-royal text-white text-sm font-bold stitch-btn hover:translate-x-[1px] hover:translate-y-[1px] transition-transform whitespace-nowrap"
-        >
-          {tr.nav.register}
-        </a>
+        <div class="hidden sm:block relative group">
+          <a
+            href="/register/school"
+            class="inline-flex items-center gap-1 min-h-[40px] px-4 py-2 rounded-md bg-royal text-white text-sm font-bold stitch-btn hover:translate-x-[1px] hover:translate-y-[1px] transition-transform whitespace-nowrap"
+          >
+            <span>{tr.nav.register}</span>
+            <span class="text-[11px]" aria-hidden="true">▾</span>
+          </a>
+          <div class="invisible opacity-0 group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100 transition-all absolute right-0 top-full pt-2 z-50 w-56">
+            <div class="bg-white border-2 border-ink rounded-lg shadow-[4px_4px_0px_#1E1B18] p-1.5 space-y-1">
+              <a href="/register/school" class="flex items-center gap-2 px-3 py-2.5 rounded-md text-xs font-bold text-ink hover:bg-gold-soft">
+                <span>🏫</span>
+                <span>{pick(lang, 'School Registration', 'विद्यालय पंजीकरण')}</span>
+              </a>
+              <a href="/register/student" class="flex items-center gap-2 px-3 py-2.5 rounded-md text-xs font-bold text-ink hover:bg-gold-soft">
+                <span>🎓</span>
+                <span>{pick(lang, 'Student Registration', 'छात्र पंजीकरण')}</span>
+              </a>
+            </div>
+          </div>
+        </div>
 
         <button
           id="mobile-nav-toggle"

@@ -35,51 +35,54 @@ export const POST: APIRoute = async ({ request, locals }) => {
   const pref2 = String(body.pref_2 ?? '').trim().toUpperCase();
   const pref3 = String(body.pref_3 ?? '').trim().toUpperCase();
 
-  if (!schoolCode || !studentName || !guardianPhone || !parsedGrade) {
+  if (!studentName || !guardianPhone || !parsedGrade) {
     return Response.json(
       {
         ok: false,
-        error_en: 'School ID, Student Name, Class (6–12), and Guardian Phone are required.',
-        error_hi: 'विद्यालय आईडी, छात्र का नाम, कक्षा (6–12) और अभिभावक फ़ोन अनिवार्य हैं।',
+        error_en: 'Student Name, Class (6–12), and Guardian Phone are required.',
+        error_hi: 'छात्र का नाम, कक्षा (6–12) और अभिभावक फ़ोन अनिवार्य हैं।',
       },
       { status: 400 }
     );
   }
 
-  if (!parentConsent || !photoVideoConsent) {
+  if (!parentConsent) {
     return Response.json(
       {
         ok: false,
-        error_en: 'Both parent consent and photo/video consent are mandatory.',
-        error_hi: 'अभिभावक सहमति और फोटो/वीडियो सहमति दोनों अनिवार्य हैं।',
+        error_en: 'Parent/guardian consent is required to register.',
+        error_hi: 'पंजीकरण के लिए अभिभावक सहमति अनिवार्य है।',
       },
       { status: 400 }
     );
   }
 
-  const school = await db
-    .prepare(`SELECT id, school_code, school_name, status FROM schools WHERE UPPER(school_code) = ?`)
-    .bind(schoolCode)
-    .first<{ id: string; school_code: string; school_name: string; status: string }>();
+  let school: { id: string; school_code: string; school_name: string; status: string } | null = null;
+  if (schoolCode) {
+    school = await db
+      .prepare(`SELECT id, school_code, school_name, status FROM schools WHERE UPPER(school_code) = ?`)
+      .bind(schoolCode)
+      .first<{ id: string; school_code: string; school_name: string; status: string }>();
 
-  if (!school || school.status !== 'approved') {
-    return Response.json(
-      {
-        ok: false,
-        error_en: school ? `School ${schoolCode} is not approved yet (${school.status}).` : `School ${schoolCode} not found.`,
-        error_hi: school ? `विद्यालय ${schoolCode} अभी स्वीकृत नहीं है (${school.status})।` : `विद्यालय ${schoolCode} नहीं मिला।`,
-      },
-      { status: 403 }
-    );
+    if (!school || school.status !== 'approved') {
+      return Response.json(
+        {
+          ok: false,
+          error_en: school ? `School ${schoolCode} is not approved yet (${school.status}).` : `School ${schoolCode} not found.`,
+          error_hi: school ? `विद्यालय ${schoolCode} अभी स्वीकृत नहीं है (${school.status})।` : `विद्यालय ${schoolCode} नहीं मिला।`,
+        },
+        { status: 403 }
+      );
+    }
   }
 
-  const prefs = [pref1, pref2, pref3].filter(Boolean);
-  if (prefs.length !== 3 || new Set(prefs).size !== 3) {
+  const prefs = Array.from(new Set([pref1, pref2, pref3].filter(Boolean)));
+  if (prefs.length < 1) {
     return Response.json(
       {
         ok: false,
-        error_en: 'Please select 3 distinct workshop preferences (1st, 2nd, and 3rd).',
-        error_hi: 'कृपया 3 अलग-अलग कार्यशाला प्राथमिकताएँ (प्रथम, द्वितीय, तृतीय) चुनें।',
+        error_en: 'Please select at least 1 workshop preference.',
+        error_hi: 'कृपया कम से कम 1 कार्यशाला प्राथमिकता चुनें।',
       },
       { status: 400 }
     );
@@ -119,7 +122,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     .bind(
       studentId,
       studentCode,
-      school.id,
+      school ? school.id : null,
       settings.festival_year,
       studentName,
       parsedGrade.roman,
@@ -128,9 +131,9 @@ export const POST: APIRoute = async ({ request, locals }) => {
       qrToken,
       qrSignature,
       parentName,
-      pref1,
-      pref2,
-      pref3,
+      prefs[0] || '',
+      prefs[1] || '',
+      prefs[2] || '',
       classSection,
       studentAge && Number.isFinite(studentAge) ? studentAge : null,
       now
@@ -146,7 +149,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
   }
 
   await logFestivalAudit(db, studentId, 'public_student', 'student.register', 'student', studentCode, {
-    school_code: school.school_code,
+    school_code: school ? school.school_code : 'INDEPENDENT',
     class_bracket: parsedGrade.bracket,
     allocated_workshop: allocatedCode,
   });

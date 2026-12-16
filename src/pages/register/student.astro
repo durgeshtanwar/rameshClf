@@ -5,7 +5,18 @@ import { getDB, getFestivalSettings, getWorkshops } from '../../lib/festivalData
 
 const lang = resolveLang(Astro.url, Astro.cookies);
 const db = getDB(Astro.locals);
-const [settings, workshops] = await Promise.all([getFestivalSettings(db), getWorkshops(db)]);
+const [settings, workshops, schoolsRes] = await Promise.all([
+  getFestivalSettings(db),
+  getWorkshops(db),
+  db
+    ? db
+        .prepare(`SELECT school_code, school_name, city FROM schools WHERE status = 'approved' ORDER BY school_name ASC`)
+        .all<{ school_code: string; school_name: string; city: string }>()
+        .catch(() => ({ results: [] }))
+    : Promise.resolve({ results: [] }),
+]);
+
+const approvedSchools = schoolsRes?.results || [];
 
 const workshopsPayload = workshops.map((w) => ({
   code: w.workshop_code,
@@ -17,76 +28,94 @@ const workshopsPayload = workshops.map((w) => ({
   remaining: w.remaining_seats,
   cap: w.capacity_cap,
 }));
+
+const perStudentFee = Number(settings.upi_amount || 0);
 ---
 
 <BaseLayout lang={lang} settings={settings} title={pick(lang, 'Student Registration', 'छात्र पंजीकरण')}>
   <section class="max-w-3xl mx-auto px-4 sm:px-6 py-10">
-    <!-- 3-Step Stitch Progress Bar -->
-    <div class="rounded-lg bg-[#FCF8EE] border-2 border-ink px-3 py-2.5 shadow-[3px_3px_0px_#1E1B18] mb-6">
-      <div class="flex flex-wrap items-center justify-between gap-2 text-xs font-bold">
-        <span class="px-2.5 py-1 rounded-full bg-[#BEFFDB] text-[#002113] border-2 border-ink">1. {pick(lang, 'School ID', 'विद्यालय आईडी')}</span>
-        <span class="text-ink-muted" aria-hidden="true">→</span>
-        <span class="px-2.5 py-1 rounded-full bg-gold text-ink border-2 border-ink">2. {pick(lang, 'Student Details', 'छात्र विवरण')}</span>
-        <span class="text-ink-muted" aria-hidden="true">→</span>
-        <span class="px-2.5 py-1 rounded-full bg-royal text-white border-2 border-ink">3. {pick(lang, 'Workshop Picks & QR Pass', 'कार्यशाला व QR पास')}</span>
-      </div>
-    </div>
-
     <div class="flex flex-wrap items-center justify-between gap-3 mb-6">
-      <h1 class="text-3xl sm:text-4xl font-bold text-ink">{pick(lang, 'Student Registration', 'छात्र पंजीकरण')}</h1>
+      <div>
+        <h1 class="text-3xl sm:text-4xl font-bold text-ink">{pick(lang, 'Student Registration', 'छात्र पंजीकरण')}</h1>
+        <p class="text-sm text-ink-muted mt-1">
+          {pick(
+            lang,
+            'Quick 1-step registration for individual students — no School ID required.',
+            'एकल छात्रों के लिए सरल पंजीकरण — स्कूल आईडी अनिवार्य नहीं है।'
+          )}
+        </p>
+      </div>
       <div class="inline-flex rounded-lg border-2 border-ink bg-tint p-0.5 text-xs font-bold">
         <button id="tab-single" type="button" class="min-h-[38px] px-3 py-1.5 rounded-md bg-royal text-white cursor-pointer">
           {pick(lang, 'Individual Student', 'एकल छात्र')}
         </button>
         <button id="tab-bulk" type="button" class="min-h-[38px] px-3 py-1.5 rounded-md text-ink cursor-pointer">
-          {pick(lang, 'Bulk Excel (.xlsx)', 'Excel (.xlsx) अपलोड')}
+          {pick(lang, 'School Bulk (.xlsx)', 'स्कूल Excel (.xlsx)')}
         </button>
       </div>
     </div>
 
-    <!-- MODE 1: INDIVIDUAL STUDENT REGISTRATION -->
-    <div id="panel-single" class="space-y-5" data-lang={lang} data-workshops={JSON.stringify(workshopsPayload)}>
-      <!-- Step 1: Verify Approved School ID -->
-      <div class="bg-white rounded-xl stitch-card p-5 space-y-3">
-        <label for="verify-school-code" class="block text-xs font-bold text-ink uppercase">
-          {pick(lang, 'Step 1: Verify Approved School ID', 'चरण 1: स्वीकृत विद्यालय आईडी सत्यापित करें')}
-        </label>
-        <div class="flex flex-col sm:flex-row gap-2.5">
-          <input
-            id="verify-school-code"
-            type="text"
-            placeholder="RESCLF26-SCH-0001"
-            value="RESCLF26-SCH-0001"
-            class="flex-1 min-h-[44px] px-3.5 py-2 rounded-md bg-cream border-2 border-ink text-sm font-mono uppercase"
-          />
-          <button id="verify-school-btn" type="button" class="min-h-[44px] px-5 py-2 rounded-md bg-gold text-ink stitch-btn font-bold text-sm cursor-pointer">
-            {pick(lang, 'Verify School', 'सत्यापित करें')}
-          </button>
-        </div>
-        <div id="verify-school-error" class="hidden p-3 rounded-md bg-red-100 border-2 border-ink text-xs font-bold text-red-900"></div>
-      </div>
-
-      <!-- Verified School Emerald Card -->
-      <div id="verified-school-card" class="hidden rounded-lg bg-[#BEFFDB] border-2 border-ink shadow-[4px_4px_0px_#1E1B18] p-4 flex items-start gap-3">
-        <div class="w-9 h-9 rounded-full bg-success border-2 border-ink flex items-center justify-center shrink-0">
-          <span class="material-symbols-outlined text-ink text-lg" aria-hidden="true">verified</span>
-        </div>
-        <div class="flex-1 min-w-0">
-          <div class="flex items-center justify-between gap-2">
-            <span class="text-xs font-bold text-[#002113] uppercase">{pick(lang, 'Verified School', 'सत्यापित विद्यालय')}</span>
-            <span class="px-2 py-0.5 rounded-full bg-white border-2 border-ink text-xs font-bold">✓ Approved</span>
+    <!-- MODE 1: SIMPLIFIED INDIVIDUAL STUDENT REGISTRATION -->
+    <div id="panel-single" class="space-y-5" data-lang={lang} data-workshops={JSON.stringify(workshopsPayload)} data-fee={perStudentFee} data-has-upi={settings.upi_id ? '1' : '0'}>
+      <form id="student-reg-form" class="bg-white rounded-xl stitch-card p-6 space-y-5">
+        <!-- Optional School Link Toggle -->
+        <div class="p-3.5 rounded-lg bg-[#FCF8EE] border-2 border-ink space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="text-xs font-bold text-ink">
+              {pick(lang, 'Registration Type', 'पंजीकरण प्रकार')}
+            </span>
+            {perStudentFee > 0 && (
+              <span id="stu-fee-pill" class="px-2.5 py-0.5 rounded-full bg-gold-soft border-2 border-ink text-xs font-mono font-bold text-royal">
+                {pick(lang, `Fee: ₹${perStudentFee}`, `शुल्क: ₹${perStudentFee}`)}
+              </span>
+            )}
           </div>
-          <p id="verified-school-name" class="font-bold text-ink text-base mt-0.5"></p>
-          <p id="verified-school-code-label" class="font-mono text-xs font-bold text-[#002113]"></p>
-        </div>
-      </div>
+          <div class="flex flex-wrap gap-3 text-xs font-bold">
+            <label class="inline-flex items-center gap-2 cursor-pointer px-3 py-2 rounded-md bg-white border-2 border-ink">
+              <input type="radio" name="reg_mode" value="independent" checked class="w-4 h-4 accent-royal" />
+              <span>{pick(lang, 'Independent Student (No School ID needed)', 'स्वतंत्र छात्र (स्कूल आईडी आवश्यक नहीं)')}</span>
+            </label>
+            <label class="inline-flex items-center gap-2 cursor-pointer px-3 py-2 rounded-md bg-white border-2 border-ink">
+              <input type="radio" name="reg_mode" value="school" class="w-4 h-4 accent-royal" />
+              <span>{pick(lang, 'Register under an Approved School', 'स्वीकृत विद्यालय के अंतर्गत')}</span>
+            </label>
+          </div>
 
-      <!-- Step 2 & 3: Student Form + Ranked Workshop Preferences -->
-      <form id="student-reg-form" class="hidden bg-white rounded-xl stitch-card p-6 space-y-5">
+          <div id="school-code-wrap" class="hidden pt-2 space-y-2">
+            {approvedSchools.length > 0 ? (
+              <div>
+                <label for="approved-school-select" class="block text-xs font-bold text-ink mb-1">
+                  {pick(lang, 'Select Approved School', 'स्वीकृत विद्यालय चुनें')} *
+                </label>
+                <select
+                  id="approved-school-select"
+                  class="w-full min-h-[44px] px-3 py-2 rounded-md bg-white border-2 border-ink text-sm font-semibold"
+                >
+                  <option value="">{pick(lang, '— Choose your school —', '— अपना विद्यालय चुनें —')}</option>
+                  {approvedSchools.map((s) => (
+                    <option value={s.school_code}>
+                      {s.school_name}{s.city ? `, ${s.city}` : ''} ({s.school_code})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ) : (
+              <p class="text-xs font-bold text-amber-800 bg-amber-50 border border-amber-300 rounded-md p-2.5">
+                {pick(
+                  lang,
+                  'No approved schools listed yet. Please register as an Independent Student or contact your school coordinator.',
+                  'अभी कोई स्वीकृत विद्यालय सूचीबद्ध नहीं है। कृपया स्वतंत्र छात्र के रूप में पंजीकरण करें।'
+                )}
+              </p>
+            )}
+          </div>
+        </div>
+
+        <!-- Essential Fields -->
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
-            <label for="st_name" class="block text-xs font-bold text-ink mb-1.5">{pick(lang, 'Student Full Name (Proper Name)', 'छात्र का पूरा नाम')} *</label>
-            <input id="st_name" type="text" required class="w-full min-h-[44px] px-3.5 py-2 rounded-md bg-cream border-2 border-ink text-sm" />
+            <label for="st_name" class="block text-xs font-bold text-ink mb-1.5">{pick(lang, 'Student Full Name', 'छात्र का पूरा नाम')} *</label>
+            <input id="st_name" type="text" required placeholder="Full name" class="w-full min-h-[44px] px-3.5 py-2 rounded-md bg-cream border-2 border-ink text-sm" />
           </div>
           <div>
             <label for="st_grade" class="block text-xs font-bold text-ink mb-1.5">{pick(lang, 'Class (6 to 12)', 'कक्षा (6 से 12)')} *</label>
@@ -101,62 +130,60 @@ const workshopsPayload = workshops.map((w) => ({
             </select>
           </div>
           <div>
-            <label for="st_parent" class="block text-xs font-bold text-ink mb-1.5">{pick(lang, 'Parent / Guardian Name', 'अभिभावक का नाम')}</label>
-            <input id="st_parent" type="text" class="w-full min-h-[44px] px-3.5 py-2 rounded-md bg-cream border-2 border-ink text-sm" />
-          </div>
-          <div>
-            <label for="st_phone" class="block text-xs font-bold text-ink mb-1.5">{pick(lang, 'Guardian Phone', 'अभिभावक फ़ोन')} *</label>
+            <label for="st_phone" class="block text-xs font-bold text-ink mb-1.5">{pick(lang, 'Parent / Guardian Phone', 'अभिभावक फ़ोन')} *</label>
             <input id="st_phone" type="tel" required placeholder="9829000000" class="w-full min-h-[44px] px-3.5 py-2 rounded-md bg-cream border-2 border-ink text-sm" />
           </div>
           <div>
-            <label for="st_section" class="block text-xs font-bold text-ink mb-1.5">{pick(lang, 'Section (Optional)', 'सेक्शन (वैकल्पिक)')}</label>
-            <input id="st_section" type="text" placeholder="e.g., A" class="w-full min-h-[44px] px-3.5 py-2 rounded-md bg-cream border-2 border-ink text-sm" />
-          </div>
-          <div>
-            <label for="st_age" class="block text-xs font-bold text-ink mb-1.5">{pick(lang, 'Age (Years)', 'आयु (वर्ष)')}</label>
-            <input id="st_age" type="number" min="10" max="19" placeholder="e.g., 13" class="w-full min-h-[44px] px-3.5 py-2 rounded-md bg-cream border-2 border-ink text-sm" />
+            <label for="st_parent" class="block text-xs font-bold text-ink mb-1.5">{pick(lang, 'Parent / Guardian Name (Optional)', 'अभिभावक का नाम (वैकल्पिक)')}</label>
+            <input id="st_parent" type="text" placeholder="Parent name" class="w-full min-h-[44px] px-3.5 py-2 rounded-md bg-cream border-2 border-ink text-sm" />
           </div>
         </div>
 
-        <!-- Ranked Workshop Preferences -->
+        <!-- Workshop Selection (1 required, 2 optional backup picks) -->
         <div class="space-y-3 pt-2 border-t-2 border-border-warm">
           <div class="flex items-center justify-between">
-            <h2 class="font-bold text-base text-ink">{pick(lang, 'Ranked Workshop Preferences (1st, 2nd, 3rd)', 'कार्यशाला प्राथमिकताएँ (प्रथम, द्वितीय, तृतीय)')}</h2>
+            <h2 class="font-bold text-base text-ink">{pick(lang, 'Choose Workshop', 'कार्यशाला चुनें')}</h2>
             <span id="band-badge" class="px-2.5 py-0.5 rounded-full bg-[#DCE1FF] text-[#001551] border-2 border-ink text-xs font-bold">VI-VIII</span>
           </div>
 
-          <div class="grid grid-cols-1 gap-3">
-            <div class="p-3.5 rounded-lg bg-gold-soft border-2 border-ink">
-              <label for="pref_1" class="block text-xs font-bold mb-1.5">{pick(lang, '1st Choice', 'प्रथम प्राथमिकता')}</label>
-              <select id="pref_1" class="w-full min-h-[44px] px-3 py-2 rounded-md bg-white border-2 border-ink text-sm"></select>
-            </div>
-            <div class="p-3.5 rounded-lg bg-[#DCE1FF] border-2 border-ink">
-              <label for="pref_2" class="block text-xs font-bold mb-1.5">{pick(lang, '2nd Choice', 'द्वितीय प्राथमिकता')}</label>
-              <select id="pref_2" class="w-full min-h-[44px] px-3 py-2 rounded-md bg-white border-2 border-ink text-sm"></select>
-            </div>
-            <div class="p-3.5 rounded-lg bg-white border-2 border-ink">
-              <label for="pref_3" class="block text-xs font-bold mb-1.5">{pick(lang, '3rd Choice', 'तृतीय प्राथमिकता')}</label>
-              <select id="pref_3" class="w-full min-h-[44px] px-3 py-2 rounded-md bg-cream border-2 border-ink text-sm"></select>
-            </div>
+          <div class="p-3.5 rounded-lg bg-gold-soft border-2 border-ink">
+            <label for="pref_1" class="block text-xs font-bold mb-1.5">{pick(lang, 'Preferred Workshop *', 'पसंदीदा कार्यशाला *')}</label>
+            <select id="pref_1" class="w-full min-h-[44px] px-3 py-2 rounded-md bg-white border-2 border-ink text-sm"></select>
           </div>
+
+          <details class="rounded-lg border-2 border-dashed border-ink/40 p-3">
+            <summary class="text-xs font-bold text-ink-muted cursor-pointer">
+              {pick(lang, '+ Add backup workshop choices (optional)', '+ वैकल्पिक कार्यशाला प्राथमिकताएँ जोड़ें')}
+            </summary>
+            <div class="grid grid-cols-1 gap-3 mt-3">
+              <div>
+                <label for="pref_2" class="block text-xs font-bold mb-1">{pick(lang, '2nd Choice (Optional)', 'द्वितीय प्राथमिकता')}</label>
+                <select id="pref_2" class="w-full min-h-[42px] px-3 py-2 rounded-md bg-cream border-2 border-ink text-sm"></select>
+              </div>
+              <div>
+                <label for="pref_3" class="block text-xs font-bold mb-1">{pick(lang, '3rd Choice (Optional)', 'तृतीय प्राथमिकता')}</label>
+                <select id="pref_3" class="w-full min-h-[42px] px-3 py-2 rounded-md bg-cream border-2 border-ink text-sm"></select>
+              </div>
+            </div>
+          </details>
         </div>
 
-        <!-- Mandatory Consents -->
-        <div class="space-y-2.5 text-xs font-semibold text-ink pt-2">
-          <label class="flex items-start gap-2.5 cursor-pointer">
-            <input id="parent_consent" type="checkbox" required class="mt-0.5 w-4 h-4 accent-royal" />
-            <span>{pick(lang, 'Parent / Guardian consents to student participation in RES CLF 2026.', 'अभिभावक विद्यार्थी की आरईएस सीएलएफ 2026 में सहभागिता के लिए सहमत हैं।')}</span>
-          </label>
-          <label class="flex items-start gap-2.5 cursor-pointer">
-            <input id="photo_video_consent" type="checkbox" required class="mt-0.5 w-4 h-4 accent-royal" />
-            <span>{pick(lang, 'Parent / Guardian consents to official festival photography & documentation.', 'अभिभावक महोत्सव के आधिकारिक छायांकन व दस्तावेज़ीकरण के लिए सहमत हैं।')}</span>
-          </label>
-        </div>
+        <!-- Single Combined Consent -->
+        <label class="flex items-start gap-2.5 p-3 rounded-lg bg-cream border-2 border-ink text-xs font-semibold text-ink cursor-pointer">
+          <input id="parent_consent" type="checkbox" required class="mt-0.5 w-4 h-4 accent-royal shrink-0" />
+          <span>
+            {pick(
+              lang,
+              'Parent / Guardian consents to student participation and official festival photography/documentation at RES CLF 2026.',
+              'अभिभावक विद्यार्थी की आरईएस सीएलएफ 2026 में सहभागिता व आधिकारिक छायांकन के लिए सहमत हैं।'
+            )} *
+          </span>
+        </label>
 
         <div id="student-error" class="hidden p-3.5 rounded-lg bg-red-100 border-2 border-ink text-xs font-bold text-red-900"></div>
 
         <button type="submit" id="student-submit-btn" class="w-full min-h-[48px] py-3.5 px-5 rounded-md bg-royal text-white stitch-btn font-bold text-sm cursor-pointer">
-          {pick(lang, 'Confirm & Issue Reader Pass', 'पुष्टि करें और QR पास जारी करें')}
+          {pick(lang, 'Register & Get QR Pass →', 'पंजीकरण करें और QR पास प्राप्त करें →')}
         </button>
       </form>
 
@@ -168,6 +195,19 @@ const workshopsPayload = workshops.map((w) => ({
         </div>
         <h2 id="issued-stu-name" class="text-xl font-bold text-ink"></h2>
         <p id="issued-stu-workshop" class="text-sm font-bold text-[#002113]"></p>
+
+        {settings.upi_id && (
+          <div id="stu-upi-box" class="hidden p-4 rounded-xl bg-white border-2 border-ink flex flex-col sm:flex-row items-center gap-4">
+            <img id="stu-upi-qr" src="/api/upi-qr?students=1" alt="UPI Payment QR" class="w-36 h-36 object-contain border border-border-warm rounded-md p-1 bg-white" />
+            <div class="space-y-1 text-center sm:text-left text-xs">
+              <p class="font-extrabold uppercase text-royal">{pick(lang, 'Independent Student Fee (UPI)', 'एकल छात्र शुल्क (UPI)')}</p>
+              <p><strong>UPI ID:</strong> <span class="font-mono font-bold select-all">{settings.upi_id}</span></p>
+              {perStudentFee > 0 && <p><strong>{pick(lang, 'Amount:', 'राशि:')}</strong> <span class="font-mono font-bold text-royal">₹{perStudentFee}</span> (1 × ₹{perStudentFee})</p>}
+              <p class="text-ink-muted">{pick(lang, 'Add your Student ID in the UPI payment remark.', 'भुगतान नोट में अपना छात्र आईडी लिखें।')}</p>
+            </div>
+          </div>
+        )}
+
         <a id="issued-pass-link" href="/registration-status" class="min-h-[44px] inline-flex items-center px-5 py-2.5 rounded-md bg-royal text-white stitch-btn text-sm font-bold">
           {pick(lang, 'Open & Print Digital QR Pass', 'डिजिटल QR पास खोलें / प्रिंट करें')} →
         </a>
@@ -228,6 +268,7 @@ const workshopsPayload = workshops.map((w) => ({
     var panelBulk = document.getElementById('panel-bulk');
     var lang = panelSingle.getAttribute('data-lang') || 'en';
     var allWorkshops = JSON.parse(panelSingle.getAttribute('data-workshops') || '[]');
+    var hasUpi = panelSingle.getAttribute('data-has-upi') === '1';
     var verifiedCode = '';
 
     tabSingle.addEventListener('click', function () {
@@ -241,6 +282,18 @@ const workshopsPayload = workshops.map((w) => ({
       panelSingle.classList.add('hidden');
       tabBulk.className = 'min-h-[38px] px-3 py-1.5 rounded-md bg-royal text-white cursor-pointer';
       tabSingle.className = 'min-h-[38px] px-3 py-1.5 rounded-md text-ink cursor-pointer';
+    });
+
+    // Mode toggle: independent vs approved school
+    var schoolCodeWrap = document.getElementById('school-code-wrap');
+    var feePill = document.getElementById('stu-fee-pill');
+    document.querySelectorAll('input[name="reg_mode"]').forEach(function (radio) {
+      radio.addEventListener('change', function () {
+        var isSchool = this.value === 'school';
+        schoolCodeWrap.classList.toggle('hidden', !isSchool);
+        if (feePill) feePill.classList.toggle('hidden', isSchool);
+        if (!isSchool) verifiedCode = '';
+      });
     });
 
     function getBracket(gradeNum) {
@@ -264,11 +317,17 @@ const workshopsPayload = workshops.map((w) => ({
       ['pref_1', 'pref_2', 'pref_3'].forEach(function (id, idx) {
         var sel = document.getElementById(id);
         sel.innerHTML = '';
+        if (idx > 0) {
+          var noneOpt = document.createElement('option');
+          noneOpt.value = '';
+          noneOpt.textContent = lang === 'hi' ? '— कोई नहीं (वैकल्पिक) —' : '— None (Optional) —';
+          sel.appendChild(noneOpt);
+        }
         eligible.forEach(function (w, wIdx) {
           var opt = document.createElement('option');
           opt.value = w.code;
           opt.textContent = w.code + ' — ' + w.title + ' (Day ' + w.day + ', ' + w.remaining + '/' + w.cap + ' seats left)';
-          if (wIdx === idx) opt.selected = true;
+          if (idx === 0 && wIdx === 0) opt.selected = true;
           sel.appendChild(opt);
         });
       });
@@ -277,68 +336,76 @@ const workshopsPayload = workshops.map((w) => ({
     document.getElementById('st_grade').addEventListener('change', refreshWorkshops);
     refreshWorkshops();
 
-    document.getElementById('verify-school-btn').addEventListener('click', async function () {
-      var code = document.getElementById('verify-school-code').value.trim().toUpperCase();
-      var errEl = document.getElementById('verify-school-error');
-      errEl.classList.add('hidden');
-      var res = await fetch('/api/schools/verify?code=' + encodeURIComponent(code));
-      var data = await res.json();
-      if (!res.ok || !data.ok) {
-        errEl.textContent = lang === 'hi' ? (data.error_hi || data.error_en) : data.error_en;
-        errEl.classList.remove('hidden');
-        document.getElementById('verified-school-card').classList.add('hidden');
-        document.getElementById('student-reg-form').classList.add('hidden');
-        return;
-      }
-      verifiedCode = data.school_code;
-      document.getElementById('verified-school-name').textContent = data.school_name + ', ' + data.city;
-      document.getElementById('verified-school-code-label').textContent = data.school_code;
-      document.getElementById('verified-school-card').classList.remove('hidden');
-      document.getElementById('student-reg-form').classList.remove('hidden');
-    });
+    var schoolSelect = document.getElementById('approved-school-select');
+    if (schoolSelect) {
+      schoolSelect.addEventListener('change', function () {
+        verifiedCode = this.value || '';
+      });
+    }
 
     document.getElementById('student-reg-form').addEventListener('submit', async function (e) {
       e.preventDefault();
       var errEl = document.getElementById('student-error');
       errEl.classList.add('hidden');
+      var modeEl = document.querySelector('input[name="reg_mode"]:checked');
+      var isSchool = modeEl && modeEl.value === 'school';
+
+      if (isSchool && !verifiedCode) {
+        errEl.textContent = lang === 'hi' ? 'कृपया सूची से अपना स्वीकृत विद्यालय चुनें (या स्वतंत्र छात्र चुनें)।' : 'Please select your approved school from the list, or switch to Independent Student.';
+        errEl.classList.remove('hidden');
+        return;
+      }
 
       var payload = {
-        school_code: verifiedCode,
+        school_code: isSchool ? verifiedCode : '',
         student_name: document.getElementById('st_name').value,
         class_grade: document.getElementById('st_grade').value,
-        class_section: document.getElementById('st_section').value,
-        student_age: document.getElementById('st_age').value ? Number(document.getElementById('st_age').value) : null,
         parent_name: document.getElementById('st_parent').value,
         guardian_phone: document.getElementById('st_phone').value,
         pref_1: document.getElementById('pref_1').value,
         pref_2: document.getElementById('pref_2').value,
         pref_3: document.getElementById('pref_3').value,
         parent_consent: document.getElementById('parent_consent').checked,
-        photo_video_consent: document.getElementById('photo_video_consent').checked,
+        photo_video_consent: document.getElementById('parent_consent').checked,
       };
 
-      var res = await fetch('/api/register/student', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-      var data = await res.json();
-      if (!res.ok || !data.ok) {
-        errEl.textContent = lang === 'hi' ? (data.error_hi || data.error_en) : data.error_en;
-        errEl.classList.remove('hidden');
-        return;
+      var submitBtn = document.getElementById('student-submit-btn');
+      submitBtn.disabled = true;
+      try {
+        var res = await fetch('/api/register/student', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        var data = await res.json();
+        if (!res.ok || !data.ok) {
+          errEl.textContent = lang === 'hi' ? (data.error_hi || data.error_en) : data.error_en;
+          errEl.classList.remove('hidden');
+          return;
+        }
+        document.getElementById('issued-stu-code').textContent = data.student_code;
+        document.getElementById('issued-stu-name').textContent = data.student_name + ' (' + data.class_grade + ')';
+        document.getElementById('issued-stu-workshop').textContent = data.allocated_workshop_slug
+          ? 'Allocated Workshop: ' + data.allocated_workshop_slug
+          : 'Registered for all festival sessions & exhibition zones.';
+        document.getElementById('issued-pass-link').href = data.pass_url;
+
+        if (!isSchool && hasUpi) {
+          var upiBox = document.getElementById('stu-upi-box');
+          var upiQr = document.getElementById('stu-upi-qr');
+          if (upiQr) upiQr.src = '/api/upi-qr?code=' + encodeURIComponent(data.student_code) + '&students=1';
+          if (upiBox) upiBox.classList.remove('hidden');
+        }
+
+        document.getElementById('student-reg-form').classList.add('hidden');
+        document.getElementById('student-success').classList.remove('hidden');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      } finally {
+        submitBtn.disabled = false;
       }
-      document.getElementById('issued-stu-code').textContent = data.student_code;
-      document.getElementById('issued-stu-name').textContent = data.student_name + ' (' + data.class_grade + ')';
-      document.getElementById('issued-stu-workshop').textContent = data.allocated_workshop_slug
-        ? 'Allocated Workshop: ' + data.allocated_workshop_slug
-        : 'All 3 preferred workshops full — registered for all 36 sessions & 8 zones.';
-      document.getElementById('issued-pass-link').href = data.pass_url;
-      document.getElementById('student-reg-form').classList.add('hidden');
-      document.getElementById('student-success').classList.remove('hidden');
     });
 
-    // Bulk Excel flow
+    // Bulk Excel flow (unchanged)
     async function runBulk(mode) {
       var errEl = document.getElementById('bulk-error');
       errEl.classList.add('hidden');

@@ -36,7 +36,8 @@ const tr = t(lang);
         <a href="/workshops" class="hover:text-royal">{tr.nav.workshops}</a>
         <a href="/speakers" class="hover:text-royal">{tr.nav.speakers}</a>
         <a href="/schools" class="hover:text-royal">{tr.nav.schools}</a>
-        <a href="/register/school" class="hover:text-royal">{tr.nav.register}</a>
+        <a href="/register/school" class="hover:text-royal font-bold">{pick(lang, 'School Registration', 'विद्यालय पंजीकरण')}</a>
+        <a href="/register/student" class="hover:text-royal font-bold">{pick(lang, 'Student Registration', 'छात्र पंजीकरण')}</a>
         <a href="/registration-status" class="hover:text-royal">{tr.nav.status}</a>
         <a href="/login" class="hover:text-royal font-bold text-royal">{pick(lang, 'School / Staff Login', 'विद्यालय / स्टाफ लॉगिन')}</a>
       </div>

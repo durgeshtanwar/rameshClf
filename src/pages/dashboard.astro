@@ -303,7 +303,7 @@ const totalCheckins = attRow?.cnt ?? 0;
             <input id="cfg_upi_name" type="text" value={settings.upi_payee_name ?? ''} placeholder="Ramesh English Sr. Sec. School" class="w-full px-3 py-2 rounded border-2 border-ink bg-cream" />
           </div>
           <div>
-            <label class="block font-bold mb-1">Registration Amount (₹ Rupees)</label>
+            <label class="block font-bold mb-1">Per-Student Fee (₹ Rupees — Multiplied by Student Count in UPI QR)</label>
             <input id="cfg_upi_amount" type="text" inputmode="decimal" value={settings.upi_amount ?? ''} placeholder="e.g. 500" class="w-full px-3 py-2 rounded border-2 border-ink bg-cream" />
           </div>
           <div>

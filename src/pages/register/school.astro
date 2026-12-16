@@ -168,6 +168,12 @@ const interestOptions = [
           </div>
         </div>
         <p id="sum-feedback" class="text-xs font-bold text-emerald-700"></p>
+        {Number(settings.upi_amount || 0) > 0 && (
+          <div id="fee-preview-box" class="p-3 rounded-lg bg-gold-soft border-2 border-ink flex flex-wrap items-center justify-between gap-2 text-xs font-bold" data-per-student={Number(settings.upi_amount || 0)}>
+            <span>{pick(lang, 'Estimated Registration Fee (UPI)', 'अनुमानित पंजीकरण शुल्क (UPI)')}</span>
+            <span id="fee-preview-text" class="font-mono text-sm text-royal"></span>
+          </div>
+        )}
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
           <div>
@@ -302,7 +308,9 @@ const interestOptions = [
             </p>
             {settings.upi_amount && (
               <p class="text-xs text-ink">
-                <strong>{pick(lang, 'Amount:', 'राशि:')}</strong> <span class="font-bold">₹{settings.upi_amount}</span>
+                <strong>{pick(lang, 'Total Fee:', 'कुल शुल्क:')}</strong>{' '}
+                <span id="upi-total-amount" class="font-bold text-royal font-mono">₹{settings.upi_amount}</span>{' '}
+                <span id="upi-fee-breakdown" class="text-ink-muted"></span>
               </p>
             )}
             {settings.upi_payee_name && (
@@ -350,12 +358,23 @@ const interestOptions = [
     var errBox = document.getElementById('school-error');
     var successBox = document.getElementById('school-success');
 
+    function updateFeePreview() {
+      var box = document.getElementById('fee-preview-box');
+      var txt = document.getElementById('fee-preview-text');
+      if (!box || !txt) return;
+      var perStudent = Number(box.getAttribute('data-per-student') || 0);
+      var total = Math.max(0, Number(fTotal.value || 0));
+      var fee = perStudent * total;
+      txt.textContent = total + ' × ₹' + perStudent + ' = ₹' + fee.toLocaleString('en-IN');
+    }
+
     function checkSum() {
       var a = Number(f68.value || 0);
       var b = Number(f910.value || 0);
       var c = Number(f1112.value || 0);
       var total = Number(fTotal.value || 0);
       var sum = a + b + c;
+      updateFeePreview();
       if (sum === total && total > 0) {
         feedback.textContent = lang === 'hi'
           ? 'कक्षा योग कुल छात्रों से मेल खाता है (' + sum + ' = ' + total + ')।'
@@ -428,7 +447,16 @@ const interestOptions = [
         document.getElementById('school-status-link').href = '/registration-status?code=' + encodeURIComponent(data.school_code);
         var upiImg = document.getElementById('upi-qr-img');
         if (upiImg) {
-          upiImg.src = '/api/upi-qr?code=' + encodeURIComponent(data.school_code);
+          upiImg.src = '/api/upi-qr?code=' + encodeURIComponent(data.school_code) + '&students=' + encodeURIComponent(String(payload.total_students));
+        }
+        var feeBox = document.getElementById('fee-preview-box');
+        var perStudent = feeBox ? Number(feeBox.getAttribute('data-per-student') || 0) : 0;
+        if (perStudent > 0) {
+          var totalFee = perStudent * Number(payload.total_students || 1);
+          var amtEl = document.getElementById('upi-total-amount');
+          var brkEl = document.getElementById('upi-fee-breakdown');
+          if (amtEl) amtEl.textContent = '₹' + totalFee.toLocaleString('en-IN');
+          if (brkEl) brkEl.textContent = '(' + payload.total_students + ' × ₹' + perStudent + ')';
         }
         form.classList.add('hidden');
         successBox.classList.remove('hidden');
