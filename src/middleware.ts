@@ -18,7 +18,13 @@ export const onRequest = defineMiddleware(async (context, next) => {
   ) {
     const staff = await getStaffContext(context.request, origin);
     if (!staff) {
-      return context.redirect(`/login?next=${encodeURIComponent(pathname + context.url.search)}`, 302);
+      return new Response(null, {
+        status: 302,
+        headers: {
+          Location: `/login?next=${encodeURIComponent(pathname + context.url.search)}`,
+          'Cache-Control': 'no-store',
+        },
+      });
     }
     if (pathname.startsWith('/_emdash/admin') && staff.role !== 'super_admin') {
       return new Response('Forbidden: Super Admin only', { status: 403 });
@@ -38,6 +44,47 @@ export const onRequest = defineMiddleware(async (context, next) => {
     const staff = await getStaffContext(context.request, origin);
     if (!staff) {
       return Response.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
+    }
+  }
+
+  const isPrivateRoute =
+    pathname.startsWith('/dashboard') ||
+    pathname.startsWith('/school-portal') ||
+    pathname.startsWith('/gate-scanner') ||
+    pathname.startsWith('/_emdash') ||
+    pathname.startsWith('/admin') ||
+    pathname.startsWith('/api/') ||
+    pathname === '/login';
+
+  const cookieHeader = context.request.headers.get('cookie') || '';
+  const hasStaffSession = cookieHeader.includes('res_clf_staff') || cookieHeader.includes('better-auth');
+  const isCacheablePublicGet =
+    context.request.method === 'GET' &&
+    !isPrivateRoute &&
+    !hasStaffSession &&
+    langParam !== 'en' &&
+    langParam !== 'hi';
+
+  const langMatch = cookieHeader.match(/(?:^|;\s*)res_clf_lang=(en|hi)/);
+  const effectiveLang = langMatch ? langMatch[1] : 'en';
+
+  let edgeCache: Cache | null = null;
+  let cacheKey: Request | null = null;
+  if (isCacheablePublicGet) {
+    try {
+      const cacheStorage = (globalThis as any).caches;
+      if (cacheStorage?.default) {
+        edgeCache = cacheStorage.default as Cache;
+        const cacheUrl = new URL(context.url.toString());
+        cacheUrl.searchParams.set('__lang', effectiveLang);
+        cacheKey = new Request(cacheUrl.toString(), { method: 'GET' });
+        const cached = await edgeCache.match(cacheKey);
+        if (cached) {
+          return cached;
+        }
+      }
+    } catch {
+      edgeCache = null;
     }
   }
 
@@ -85,6 +132,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
     if (modified) {
       const headers = new Headers(response.headers);
       headers.delete('content-length');
+      headers.set('Cache-Control', 'no-store');
       return new Response(html, {
         status: response.status,
         statusText: response.statusText,
@@ -92,7 +140,48 @@ export const onRequest = defineMiddleware(async (context, next) => {
       });
     }
 
-    return new Response(html, response);
+    const headers = new Headers(response.headers);
+    headers.set('Cache-Control', 'no-store');
+    return new Response(html, {
+      status: response.status,
+      statusText: response.statusText,
+      headers,
+    });
+  }
+
+  if (isPrivateRoute || hasStaffSession) {
+    const headers = new Headers(response.headers);
+    headers.set('Cache-Control', 'no-store');
+    return new Response(response.body, {
+      status: response.status,
+      statusText: response.statusText,
+      headers,
+    });
+  }
+
+  if (isCacheablePublicGet && response.status === 200) {
+    const contentType = response.headers.get('content-type') || '';
+    if (contentType.includes('text/html')) {
+      const headers = new Headers(response.headers);
+      headers.set('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=600');
+      const cachedResponse = new Response(response.body, {
+        status: response.status,
+        statusText: response.statusText,
+        headers,
+      });
+      if (edgeCache && cacheKey) {
+        try {
+          const cfCtx = (context.locals as any)?.cfContext;
+          const putPromise = edgeCache.put(cacheKey, cachedResponse.clone()).catch(() => {});
+          if (typeof cfCtx?.waitUntil === 'function') {
+            cfCtx.waitUntil(putPromise);
+          }
+        } catch {
+          // ignore cache write failures
+        }
+      }
+      return cachedResponse;
+    }
   }
 
   return response;
